@@ -1,0 +1,203 @@
+"""6-DoF MDH forward kinematics & bounded-orientation damped-least-squares IK for PiperX.
+
+Design notes (adapted from Show-Harness's hardware findings on AgileX arms):
+- Firmware MOVE P plans an independent point-to-point profile per command, making streamed
+  Cartesian increments jerky. Streaming smooth joint targets (MOVE J) via local DLS IK avoids
+  stutter and respects joint limits continuously.
+- Strict 6-DoF pose holding saturates wrist pitch (J5) rapidly when lifting. ``ik_bounded``
+  attempts exact 6-DoF solve first, and if unreachable falls back to a position-exact solve
+  with orientation deviation clamped to ``ori_flex_rad``.
+
+NOTE: Default MDH parameters below are PLACEHOLDER values derived from standard Piper geometry.
+Once the official PiperX URDF / pyAgxArm MDH preset is provided in ``assets/urdf/piperx/``,
+update ``PIPERX_MDH_PLACEHOLDER`` or pass custom parameters via config.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Optional
+
+import numpy as np
+from scipy.spatial.transform import Rotation as R
+
+DOF = 6
+
+# Placeholder MDH parameters (meters / radians) — replace with verified PiperX URDF/MDH in Phase 2.
+PIPERX_MDH_PLACEHOLDER = {
+    "a": np.array([0.0, 0.0, 0.28503, -0.02198, 0.0, 0.0], dtype=float),
+    "alpha": np.array([0.0, -math.pi / 2, 0.0, math.pi / 2, -math.pi / 2, math.pi / 2], dtype=float),
+    "theta_offset": np.array(
+        [0.0, -math.radians(172.22), -math.radians(102.78), 0.0, 0.0, 0.0], dtype=float
+    ),
+    "d": np.array([0.123, 0.0, 0.0, 0.25075, 0.0, 0.091], dtype=float),
+}
+
+PIPERX_JOINT_LIMITS_PLACEHOLDER = np.array(
+    [
+        [-2.6179, 2.6179],
+        [0.0, 3.14],
+        [-2.967, 0.0],
+        [-1.745, 1.745],
+        [-1.22, 1.22],
+        [-2.0944, 2.0944],
+    ],
+    dtype=float,
+)
+
+
+def _mdh_transform(a: float, alpha: float, d: float, theta: float) -> np.ndarray:
+    ca, sa = math.cos(alpha), math.sin(alpha)
+    ct, st = math.cos(theta), math.sin(theta)
+    return np.array(
+        [
+            [ct, -st, 0.0, a],
+            [st * ca, ct * ca, -sa, -sa * d],
+            [st * sa, ct * sa, ca, ca * d],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=float,
+    )
+
+
+@dataclass
+class IKResult:
+    converged: bool
+    joints_rad: np.ndarray
+    pos_err_m: float
+    ori_err_rad: float
+    relaxed: bool = False
+
+
+class PiperXKinematics:
+    """Pure NumPy/SciPy FK + DLS IK + bounded-orientation IK for a 6-DoF PiperX arm."""
+
+    def __init__(
+        self,
+        mdh: Optional[dict[str, np.ndarray]] = None,
+        joint_limits: Optional[np.ndarray] = None,
+        margin_rad: float = math.radians(0.5),
+    ) -> None:
+        params = mdh or PIPERX_MDH_PLACEHOLDER
+        self._a = np.asarray(params["a"], dtype=float)
+        self._alpha = np.asarray(params["alpha"], dtype=float)
+        self._theta_offset = np.asarray(params["theta_offset"], dtype=float)
+        self._d = np.asarray(params["d"], dtype=float)
+
+        limits = np.asarray(
+            joint_limits if joint_limits is not None else PIPERX_JOINT_LIMITS_PLACEHOLDER,
+            dtype=float,
+        )
+        self._q_min = limits[:, 0] + margin_rad
+        self._q_max = limits[:, 1] - margin_rad
+
+    def clamp_joints(self, q: np.ndarray) -> np.ndarray:
+        return np.clip(np.asarray(q, dtype=float), self._q_min, self._q_max)
+
+    def fk(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Return (pos_xyz[3], rot_mat[3,3]) in arm base frame."""
+        q_arr = np.asarray(q, dtype=float)
+        T = np.eye(4, dtype=float)
+        for i in range(DOF):
+            T = T @ _mdh_transform(
+                self._a[i],
+                self._alpha[i],
+                self._d[i],
+                float(q_arr[i]) + float(self._theta_offset[i]),
+            )
+        return T[:3, 3].copy(), T[:3, :3].copy()
+
+    def _jacobian(self, q: np.ndarray, eps: float = 1e-4) -> np.ndarray:
+        pos0, rot0 = self.fk(q)
+        J = np.zeros((6, DOF), dtype=float)
+        for i in range(DOF):
+            qp = q.copy()
+            qp[i] += eps
+            pos_p, rot_p = self.fk(qp)
+            J[:3, i] = (pos_p - pos0) / eps
+            d_rot = R.from_matrix(rot_p @ rot0.T).as_rotvec()
+            J[3:, i] = d_rot / eps
+        return J
+
+    def solve_ik(
+        self,
+        target_pos: np.ndarray,
+        target_rot: np.ndarray,
+        q_seed: np.ndarray,
+        ori_weight: float = 1.0,
+        max_iter: int = 40,
+        damping: float = 0.03,
+        pos_tol_m: float = 1e-3,
+        ori_tol_rad: float = 1e-2,
+    ) -> IKResult:
+        """Damped-least-squares IK with optional orientation weighting."""
+        q = self.clamp_joints(q_seed)
+        t_pos = np.asarray(target_pos, dtype=float)
+        t_rot = np.asarray(target_rot, dtype=float)
+        w = np.array([1.0, 1.0, 1.0, ori_weight, ori_weight, ori_weight], dtype=float)
+
+        pos_err_norm = float("inf")
+        ori_err_norm = float("inf")
+        for _ in range(max_iter):
+            cur_pos, cur_rot = self.fk(q)
+            e_pos = t_pos - cur_pos
+            e_ori = R.from_matrix(t_rot @ cur_rot.T).as_rotvec()
+            pos_err_norm = float(np.linalg.norm(e_pos))
+            ori_err_norm = float(np.linalg.norm(e_ori))
+            if pos_err_norm <= pos_tol_m and (ori_weight == 0.0 or ori_err_norm <= ori_tol_rad):
+                return IKResult(True, q, pos_err_norm, ori_err_norm, relaxed=False)
+
+            err = np.concatenate([e_pos, e_ori]) * w
+            J = self._jacobian(q) * w[:, None]
+            lhs = J @ J.T + (damping**2) * np.eye(6)
+            dq = J.T @ np.linalg.solve(lhs, err)
+            step_norm = float(np.linalg.norm(dq))
+            if step_norm > 0.25:
+                dq *= 0.25 / step_norm
+            q = self.clamp_joints(q + dq)
+
+        cur_pos, cur_rot = self.fk(q)
+        pos_err_norm = float(np.linalg.norm(t_pos - cur_pos))
+        ori_err_norm = float(np.linalg.norm(R.from_matrix(t_rot @ cur_rot.T).as_rotvec()))
+        converged = pos_err_norm <= pos_tol_m * 2.5 and (
+            ori_weight == 0.0 or ori_err_norm <= ori_tol_rad * 2.5
+        )
+        return IKResult(converged, q, pos_err_norm, ori_err_norm, relaxed=False)
+
+    def ik_bounded(
+        self,
+        target_pos: np.ndarray,
+        target_rot: np.ndarray,
+        q_seed: np.ndarray,
+        ori_flex_rad: float = math.radians(15.0),
+    ) -> IKResult:
+        """Try strict 6-DoF IK; if unreachable, relax orientation within ``ori_flex_rad``."""
+        strict = self.solve_ik(target_pos, target_rot, q_seed, ori_weight=1.0)
+        if strict.converged:
+            return strict
+        if ori_flex_rad <= 0.0:
+            return strict
+
+        # Position-primary solve to discover natural reachable orientation
+        pos_only = self.solve_ik(target_pos, target_rot, q_seed, ori_weight=0.05)
+        if not pos_only.converged:
+            return strict
+
+        _, natural_rot = self.fk(pos_only.joints_rad)
+        diff_vec = R.from_matrix(natural_rot @ target_rot.T).as_rotvec()
+        diff_ang = float(np.linalg.norm(diff_vec))
+        if diff_ang <= ori_flex_rad:
+            return IKResult(
+                True,
+                pos_only.joints_rad,
+                pos_only.pos_err_m,
+                diff_ang,
+                relaxed=True,
+            )
+
+        # Clamp orientation deviation to ori_flex_rad and re-solve
+        clamped_rot = R.from_rotvec(diff_vec * (ori_flex_rad / diff_ang)).as_matrix() @ target_rot
+        bounded = self.solve_ik(target_pos, clamped_rot, pos_only.joints_rad, ori_weight=0.8)
+        bounded.relaxed = True
+        return bounded

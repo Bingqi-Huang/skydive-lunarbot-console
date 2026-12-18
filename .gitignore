@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+web/node_modules/
+web/dist/
+mac_console/web_dist/
+
+# Runtime data & local overrides
+mac_console/data/
+configs/robot.yaml
+*.log
+.DS_Store
+
+# Local scratch
+.pytest_cache/
+*.tsbuildinfo

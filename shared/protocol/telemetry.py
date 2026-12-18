@@ -1,0 +1,100 @@
+"""Real-time telemetry schemas streamed from robot_portal -> mac_console -> browser."""
+
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+
+class Pose2D(BaseModel):
+    x: float = 0.0
+    y: float = 0.0
+    yaw: float = 0.0
+
+
+class Pose6D(BaseModel):
+    x: float = 0.0
+    y: float = 0.0
+    z: float = 0.0
+    roll: float = 0.0
+    pitch: float = 0.0
+    yaw: float = 0.0
+
+
+class ArmDeltaFeedback(BaseModel):
+    dx_mm: float = 0.0
+    dy_mm: float = 0.0
+    dz_mm: float = 0.0
+    dyaw_deg: float = 0.0
+    note: str = ""
+
+
+class BaseState(BaseModel):
+    pose: Pose2D = Field(default_factory=Pose2D)
+    vx: float = 0.0
+    vy: float = 0.0
+    wz: float = 0.0
+    steering_mode: Literal["omni", "spin", "ackermann"] = "omni"
+
+
+class LidarState(BaseModel):
+    # 8 directions matching SECTOR_LABELS: F, FL, L, BL, B, BR, R, FR
+    sectors_m: list[float] = Field(default_factory=lambda: [5.0] * 8)
+    blocked_directions: list[str] = Field(default_factory=list)
+    # Downsampled 2D scan points in map frame [[x, y], ...] for map overlay
+    scan_xy_map: list[list[float]] = Field(default_factory=list)
+
+
+class ArmState(BaseModel):
+    side: Literal["left", "right"]
+    enabled: bool = True
+    joints_rad: list[float] = Field(default_factory=lambda: [0.0] * 6)
+    end_pose: Pose6D = Field(default_factory=Pose6D)
+    gripper_width_m: float = 0.07
+    gripper_pct: float = 87.5
+    deg_from_down: float = 0.0
+    warning: Optional[str] = None
+    last_delta: ArmDeltaFeedback = Field(default_factory=ArmDeltaFeedback)
+
+
+class LiftState(BaseModel):
+    height_m: float = 0.25
+    min_m: float = 0.0
+    max_m: float = 0.5
+    moving: bool = False
+
+
+class NavState(BaseModel):
+    status: Literal["idle", "navigating", "arrived", "stuck", "canceled"] = "idle"
+    goal: Optional[Pose2D] = None
+    goal_label: Optional[str] = None
+    remaining_distance_m: float = 0.0
+    path_xy_map: list[list[float]] = Field(default_factory=list)
+
+
+class SafetyState(BaseModel):
+    estop_active: bool = False
+    watchdog_tripped: bool = False
+    dual_arm_gap_m: float = 0.40
+    gap_warn: bool = False
+    active_warnings: list[str] = Field(default_factory=list)
+
+
+class TelemetryFrame(BaseModel):
+    type: Literal["telemetry"] = "telemetry"
+    timestamp_ms: int
+    backend_mode: Literal["mock", "real"] = "mock"
+    connected: bool = True
+    battery_pct: float = 92.0
+    robot_mode: Literal["mapping", "nav", "idle"] = "mapping"
+    map_version: int = 1
+    action_state: Literal["READY", "BUSY", "ESTOP", "ERROR"] = "READY"
+    last_action_summary: str = "系统就绪"
+    base: BaseState = Field(default_factory=BaseState)
+    lidar: LidarState = Field(default_factory=LidarState)
+    left_arm: ArmState = Field(default_factory=lambda: ArmState(side="left"))
+    right_arm: ArmState = Field(default_factory=lambda: ArmState(side="right"))
+    lift: LiftState = Field(default_factory=LiftState)
+    nav: NavState = Field(default_factory=NavState)
+    safety: SafetyState = Field(default_factory=SafetyState)
