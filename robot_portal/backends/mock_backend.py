@@ -29,6 +29,7 @@ from shared.protocol import (
     ArmGripperCommand,
     ArmPresetCommand,
     ArmState,
+    ArmTwistCommand,
     BaseMoveCommand,
     BaseState,
     CAMERA_IDS,
@@ -69,7 +70,7 @@ class MockRobotBackend(RobotBackend):
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
         self.safety = SafetyGuard(config)
-        self.kin = PiperXKinematics()
+        self.kin = PiperXKinematics.from_config(config)
         self._lock = threading.RLock()
 
         # --- Occupancy Map (12m x 10m @ 0.05 m/px -> 240 x 200) ---
@@ -84,9 +85,8 @@ class MockRobotBackend(RobotBackend):
 
         # --- Base & Nav State ---
         self._robot_mode: str = "mapping"
-        self._base = BaseState(pose=Pose2D(x=-2.2, y=-1.5, yaw=0.15))
+        self._base = BaseState(pose=Pose2D(x=-2.2, y=-1.5, yaw=0.15), steering_mode="idle")
         self._vel_cmd_expire_mono: float = 0.0
-        self._step_target: tuple[float, float, float] | None = None
         self._nav = NavState(status="idle")
         self._nav_waypoints: list[tuple[float, float]] = []
         self._nav_goal_yaw: float = 0.0
@@ -111,6 +111,10 @@ class MockRobotBackend(RobotBackend):
             "left": self._arms["left"].end_pose.model_copy(),
             "right": self._arms["right"].end_pose.model_copy(),
         }
+        self._arm_twists: dict[str, tuple[np.ndarray, float]] = {
+            "left": (np.zeros(6, dtype=float), 0.0),
+            "right": (np.zeros(6, dtype=float), 0.0),
+        }
 
         # Synthetic workbench objects in robot body frame (x, y, z, color_bgr, label)
         self._mock_objects = [
@@ -124,16 +128,24 @@ class MockRobotBackend(RobotBackend):
         self._update_lidar()
 
     def _make_default_arm(self, side: str) -> ArmState:
-        y0 = 0.22 if side == "left" else -0.22
-        pose = Pose6D(x=0.32, y=y0, z=0.28, roll=math.pi, pitch=0.0, yaw=0.0)
-        q_seed = np.array([0.1 if side == "left" else -0.1, 1.2, -1.2, 0.0, 0.4, 0.0], dtype=float)
-        rot = R.from_euler("xyz", [pose.roll, pose.pitch, pose.yaw]).as_matrix()
-        ik = self.kin.ik_bounded(np.array([pose.x, pose.y, pose.z]), rot, q_seed, self._ori_flex_rad)
+        j1 = 0.55 if side == "left" else -0.55
+        q0 = np.array([j1, 1.45, -1.25, 0.0, 0.75, 0.0], dtype=float)
+        pos, rot = self.kin.fk(q0)
+        rx, ry, rz = R.from_matrix(rot).as_euler("xyz")
+        pose = Pose6D(
+            x=round(float(pos[0]), 4),
+            y=round(float(pos[1]), 4),
+            z=round(float(pos[2]), 4),
+            roll=round(float(rx), 4),
+            pitch=round(float(ry), 4),
+            yaw=round(float(rz), 4),
+        )
         return ArmState(
             side=side,  # type: ignore[arg-type]
             enabled=True,
-            joints_rad=[round(float(v), 4) for v in ik.joints_rad],
+            joints_rad=[round(float(v), 4) for v in q0],
             end_pose=pose,
+            tcp_vel_base=[0.0] * 6,
             gripper_width_m=0.07,
             gripper_pct=round(0.07 / self._gripper_max_m * 100.0, 1),
             deg_from_down=_pose_deg_from_down(pose),
@@ -233,18 +245,109 @@ class MockRobotBackend(RobotBackend):
 
     def _apply_base_delta(self, dx_body: float, dy_body: float, dyaw: float) -> bool:
         pose = self._base.pose
-        cy, sy = math.cos(pose.yaw), math.sin(pose.yaw)
+        mid_yaw = pose.yaw + 0.5 * dyaw
+        cy, sy = math.cos(mid_yaw), math.sin(mid_yaw)
         nx = pose.x + dx_body * cy - dy_body * sy
         ny = pose.y + dx_body * sy + dy_body * cy
         nyaw = _wrap_angle(pose.yaw + dyaw)
-        if self._is_occupied(nx, ny, radius_m=0.25):
-            # Allow pure rotation even near walls
-            self._base.pose.yaw = nyaw
-            return False
-        self._base.pose.x = round(nx, 4)
-        self._base.pose.y = round(ny, 4)
+        if not self._is_occupied(nx, ny, radius_m=0.25):
+            self._base.pose.x = round(nx, 4)
+            self._base.pose.y = round(ny, 4)
+            self._base.pose.yaw = round(nyaw, 4)
+            return True
+
+        # Wall-sliding fallback when moving holonomically near an obstacle
+        moved = False
+        nx_only = pose.x + dx_body * cy
+        ny_only_x = pose.y + dx_body * sy
+        if abs(dx_body) > 1e-6 and not self._is_occupied(nx_only, ny_only_x, radius_m=0.25):
+            self._base.pose.x = round(nx_only, 4)
+            self._base.pose.y = round(ny_only_x, 4)
+            moved = True
+        else:
+            nx_y = pose.x - dy_body * sy
+            ny_y = pose.y + dy_body * cy
+            if abs(dy_body) > 1e-6 and not self._is_occupied(nx_y, ny_y, radius_m=0.25):
+                self._base.pose.x = round(nx_y, 4)
+                self._base.pose.y = round(ny_y, 4)
+                moved = True
         self._base.pose.yaw = round(nyaw, 4)
-        return True
+        return moved
+
+    def _clear_arm_twists(self) -> None:
+        for side in ("left", "right"):
+            self._arm_twists[side] = (np.zeros(6, dtype=float), 0.0)
+            self._arms[side].tcp_vel_base = [0.0] * 6
+
+    def _step_arm_differential(self, side: str, dt: float, now: float) -> None:
+        arm = self._arms[side]
+        twist, expire_mono = self._arm_twists[side]
+        if now >= expire_mono or float(np.linalg.norm(twist)) <= 1e-6:
+            arm.tcp_vel_base = [0.0] * 6
+            return
+
+        other = self._arms["right" if side == "left" else "left"]
+        cur = arm.end_pose
+        cand = Pose6D(
+            x=cur.x + float(twist[0]) * dt,
+            y=cur.y + float(twist[1]) * dt,
+            z=cur.z + float(twist[2]) * dt,
+            roll=_wrap_angle(cur.roll + float(twist[3]) * dt),
+            pitch=_wrap_angle(cur.pitch + float(twist[4]) * dt),
+            yaw=_wrap_angle(cur.yaw + float(twist[5]) * dt),
+        )
+        guard = self.safety.guard_arm_target(side, cur, cand, other.end_pose)
+        eff_v = np.array(
+            [
+                (guard.pose.x - cur.x) / dt,
+                (guard.pose.y - cur.y) / dt,
+                (guard.pose.z - cur.z) / dt,
+            ],
+            dtype=float,
+        )
+        eff_twist = np.concatenate([eff_v, twist[3:]])
+        if float(np.linalg.norm(eff_twist)) <= 1e-6:
+            arm.tcp_vel_base = [0.0] * 6
+            arm.warning = guard.warning or arm.warning
+            return
+
+        diff = self.kin.step_differential_ik(np.asarray(arm.joints_rad, dtype=float), eff_twist, dt)
+        rx, ry, rz = R.from_matrix(diff.rot_achieved).as_euler("xyz")
+        next_pose = Pose6D(
+            x=round(float(diff.pos_achieved[0]), 4),
+            y=round(float(diff.pos_achieved[1]), 4),
+            z=round(float(diff.pos_achieved[2]), 4),
+            roll=round(float(rx), 4),
+            pitch=round(float(ry), 4),
+            yaw=round(float(rz), 4),
+        )
+        post_guard = self.safety.guard_arm_target(side, cur, next_pose, other.end_pose)
+
+        warnings = [w for w in (guard.warning, post_guard.warning) if w]
+        if diff.singularity_damped:
+            warnings.append("接近奇异位形，已启用阻尼减速")
+        if diff.limit_clamped:
+            warnings.append("已达关节限位")
+
+        if post_guard.clamped and post_guard.pose == cur:
+            # Post-IK step would violate z_floor or dual-arm gap; hold current joints
+            arm.tcp_vel_base = [0.0] * 6
+            arm.warning = "；".join(dict.fromkeys(warnings)) or None
+            return
+
+        arm.joints_rad = [round(float(v), 4) for v in diff.joints_rad]
+        arm.end_pose = next_pose
+        arm.deg_from_down = _pose_deg_from_down(next_pose)
+        arm.tcp_vel_base = [round(float(v), 4) for v in eff_twist]
+        arm.warning = "；".join(dict.fromkeys(warnings)) or None
+        arm.last_delta = ArmDeltaFeedback(
+            dx_mm=round((next_pose.x - cur.x) * 1000.0, 1),
+            dy_mm=round((next_pose.y - cur.y) * 1000.0, 1),
+            dz_mm=round((next_pose.z - cur.z) * 1000.0, 1),
+            dyaw_deg=round(math.degrees(_wrap_angle(next_pose.yaw - cur.yaw)), 1),
+            note=arm.warning or "微分运动学跟踪",
+        )
+        self._arm_setpoints[side] = next_pose.model_copy()
 
     def step(self, dt: float) -> None:
         with self._lock:
@@ -252,18 +355,20 @@ class MockRobotBackend(RobotBackend):
             now = time.monotonic()
             if self.safety.check_watchdog(now):
                 self._base.vx = self._base.vy = self._base.wz = 0.0
-                self._step_target = None
+                self._base.steering_mode = "idle"
+                self._clear_arm_twists()
                 if self._nav.status == "navigating":
                     self._nav.status = "canceled"
                 self._last_action_summary = "看门狗超时，已自动急停"
 
             if self.safety.estop_active:
                 self._base.vx = self._base.vy = self._base.wz = 0.0
-                self._step_target = None
+                self._base.steering_mode = "idle"
+                self._clear_arm_twists()
                 self._update_lidar()
                 return
 
-            # 1. Active velocity mode (WASDQE hold)
+            # 1. Holonomic continuous base velocity (4WIS)
             if now < self._vel_cmd_expire_mono and (
                 abs(self._base.vx) > 1e-4 or abs(self._base.vy) > 1e-4 or abs(self._base.wz) > 1e-4
             ):
@@ -271,41 +376,32 @@ class MockRobotBackend(RobotBackend):
                     self._base.vx, self._base.vy, self._base.wz, self._lidar.sectors_m
                 )
                 self._base.vx, self._base.vy, self._base.wz = filt.vx, filt.vy, filt.wz
+                self._base.steering_mode = self._classify_steering_mode(filt.vx, filt.vy, filt.wz)
                 self._apply_base_delta(filt.vx * dt, filt.vy * dt, filt.wz * dt)
-            elif self._step_target is not None:
-                # Smoothly execute discrete step
-                rem_x, rem_y, rem_yaw = self._step_target
-                step_vx = max(-0.45, min(0.45, rem_x / max(dt, 0.05)))
-                step_vy = max(-0.35, min(0.35, rem_y / max(dt, 0.05)))
-                step_wz = max(-0.75, min(0.75, rem_yaw / max(dt, 0.05)))
-                filt = self.safety.filter_base_velocity(
-                    step_vx, step_vy, step_wz, self._lidar.sectors_m
-                )
-                dx = filt.vx * dt
-                dy = filt.vy * dt
-                dyaw = filt.wz * dt
-                if abs(dx) > abs(rem_x):
-                    dx = rem_x
-                if abs(dy) > abs(rem_y):
-                    dy = rem_y
-                if abs(dyaw) > abs(rem_yaw):
-                    dyaw = rem_yaw
-                moved = self._apply_base_delta(dx, dy, dyaw)
-                rem_x -= dx if moved else rem_x
-                rem_y -= dy if moved else rem_y
-                rem_yaw -= dyaw
-                if abs(rem_x) < 1e-3 and abs(rem_y) < 1e-3 and abs(rem_yaw) < 1e-3:
-                    self._step_target = None
-                    self._base.vx = self._base.vy = self._base.wz = 0.0
-                else:
-                    self._step_target = (rem_x, rem_y, rem_yaw)
-                    self._base.vx, self._base.vy, self._base.wz = filt.vx, filt.vy, filt.wz
             elif self._nav.status == "navigating" and self._nav_waypoints:
                 self._step_navigation(dt)
             else:
                 self._base.vx = self._base.vy = self._base.wz = 0.0
+                self._base.steering_mode = "idle"
+
+            # 2. Continuous differential kinematics for both arms independently
+            for side in ("left", "right"):
+                self._step_arm_differential(side, dt, now)
 
             self._update_lidar()
+
+    @staticmethod
+    def _classify_steering_mode(vx: float, vy: float, wz: float) -> str:
+        has_xy = abs(vx) > 1e-4 or abs(vy) > 1e-4
+        has_both_xy = abs(vx) > 1e-4 and abs(vy) > 1e-4
+        has_w = abs(wz) > 1e-4
+        if (has_xy and has_w) or has_both_xy:
+            return "holonomic"
+        if has_w:
+            return "spin"
+        if has_xy:
+            return "omni"
+        return "idle"
 
     def _step_navigation(self, dt: float) -> None:
         tx, ty = self._nav_waypoints[0]
@@ -452,6 +548,8 @@ class MockRobotBackend(RobotBackend):
 
             if isinstance(p, BaseMoveCommand):
                 return self._exec_base_move(req_id, p)
+            if isinstance(p, ArmTwistCommand):
+                return self._exec_arm_twist(req_id, p)
             if isinstance(p, ArmDeltaCommand):
                 return self._exec_arm_delta(req_id, p)
             if isinstance(p, ArmGripperCommand):
@@ -472,49 +570,52 @@ class MockRobotBackend(RobotBackend):
             return ActionReceipt(request_id=req_id, ok=False, cmd="unknown", message="未知指令")
 
     def _exec_base_move(self, req_id: str, cmd: BaseMoveCommand) -> ActionReceipt:
+        is_zero = abs(cmd.vx) < 1e-4 and abs(cmd.vy) < 1e-4 and abs(cmd.wz) < 1e-4
+        if is_zero:
+            self._base.vx = self._base.vy = self._base.wz = 0.0
+            self._base.steering_mode = "idle"
+            self._vel_cmd_expire_mono = 0.0
+            return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message="底盘已停止")
+
         # Cancel active autonomous nav on manual override
         if self._nav.status == "navigating":
             self._nav.status = "canceled"
             self._nav_waypoints.clear()
 
-        if abs(cmd.wz) > 1e-4 and abs(cmd.vx) < 1e-4 and abs(cmd.vy) < 1e-4:
-            self._base.steering_mode = "spin"
-        elif abs(cmd.vy) > 1e-4:
-            self._base.steering_mode = "omni"
-        else:
-            self._base.steering_mode = "omni"
-
-        if cmd.mode == "velocity":
-            filt = self.safety.filter_base_velocity(cmd.vx, cmd.vy, cmd.wz, self._lidar.sectors_m)
-            self._base.vx, self._base.vy, self._base.wz = filt.vx, filt.vy, filt.wz
-            self._vel_cmd_expire_mono = time.monotonic() + max(0.15, min(1.0, cmd.duration_s))
-            self._step_target = None
-            msg = filt.warning or f"底盘速度 vx={filt.vx:.2f} vy={filt.vy:.2f} wz={filt.wz:.2f}"
-            self._last_action_summary = msg
-            return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=msg, clamped=filt.clamped)
-
-        # Step mode: vx/vy are meters, wz is radians
         filt = self.safety.filter_base_velocity(cmd.vx, cmd.vy, cmd.wz, self._lidar.sectors_m)
-        if filt.clamped and abs(filt.vx) < 1e-4 and abs(filt.vy) < 1e-4 and abs(filt.wz) < 1e-4:
-            self._last_action_summary = filt.warning or "底盘该方向已被雷达拦截"
-            return ActionReceipt(
-                request_id=req_id,
-                ok=False,
-                cmd=cmd.cmd,
-                message=self._last_action_summary,
-                clamped=True,
-            )
-
-        # Execute immediate small step cleanly in mock so step receipts reflect measured displacement
-        moved = self._apply_base_delta(filt.vx, filt.vy, filt.wz)
-        self._update_lidar()
-        if not moved and (abs(filt.vx) > 1e-4 or abs(filt.vy) > 1e-4):
-            self._last_action_summary = "目标步进位置存在障碍物，已停止"
-            return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=self._last_action_summary, clamped=True)
-
-        msg = filt.warning or f"底盘步进 dx={filt.vx:.2f}m dy={filt.vy:.2f}m dyaw={math.degrees(filt.wz):.0f}°"
+        self._base.vx, self._base.vy, self._base.wz = filt.vx, filt.vy, filt.wz
+        self._base.steering_mode = self._classify_steering_mode(filt.vx, filt.vy, filt.wz)
+        self._vel_cmd_expire_mono = time.monotonic() + cmd.duration_s
+        msg = filt.warning or f"底盘速度 vx={filt.vx:+.2f} vy={filt.vy:+.2f} wz={filt.wz:+.2f}"
         self._last_action_summary = msg
         return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=msg, clamped=filt.clamped)
+
+    def _exec_arm_twist(self, req_id: str, cmd: ArmTwistCommand) -> ActionReceipt:
+        arm = self._arms[cmd.arm]
+        side_cn = "左臂" if cmd.arm == "left" else "右臂"
+        twist = np.array(
+            [
+                max(-0.20, min(0.20, cmd.vx)),
+                max(-0.20, min(0.20, cmd.vy)),
+                max(-0.20, min(0.20, cmd.vz)),
+                max(-1.20, min(1.20, cmd.wx)),
+                max(-1.20, min(1.20, cmd.wy)),
+                max(-1.20, min(1.20, cmd.wz)),
+            ],
+            dtype=float,
+        )
+        if float(np.linalg.norm(twist)) < 1e-4:
+            self._arm_twists[cmd.arm] = (np.zeros(6, dtype=float), 0.0)
+            arm.tcp_vel_base = [0.0] * 6
+            return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=f"{side_cn}已停止")
+
+        self._arm_twists[cmd.arm] = (twist, time.monotonic() + cmd.duration_s)
+        msg = (
+            f"{side_cn}微分 v=({twist[0]*1000:+.0f},{twist[1]*1000:+.0f},{twist[2]*1000:+.0f})mm/s "
+            f"w=({twist[3]:+.2f},{twist[4]:+.2f},{twist[5]:+.2f})rad/s"
+        )
+        self._last_action_summary = msg
+        return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=msg)
 
     def _exec_arm_delta(self, req_id: str, cmd: ArmDeltaCommand) -> ActionReceipt:
         arm = self._arms[cmd.arm]
@@ -604,19 +705,83 @@ class MockRobotBackend(RobotBackend):
             arm = self._arms[side]
             y_sign = 1.0 if side == "left" else -1.0
             if cmd.preset == "home":
-                pose = Pose6D(x=0.32, y=0.22 * y_sign, z=0.28, roll=math.pi, pitch=0.0, yaw=0.0)
+                j1 = 0.55 if side == "left" else -0.55
+                q_target = np.array([j1, 1.45, -1.25, 0.0, 0.75, 0.0], dtype=float)
+                p_fk, r_fk = self.kin.fk(q_target)
+                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
+                pose = Pose6D(
+                    x=round(float(p_fk[0]), 4),
+                    y=round(float(p_fk[1]), 4),
+                    z=round(float(p_fk[2]), 4),
+                    roll=round(float(rx), 4),
+                    pitch=round(float(ry), 4),
+                    yaw=round(float(rz), 4),
+                )
             elif cmd.preset == "stow":
-                pose = Pose6D(x=0.18, y=0.24 * y_sign, z=0.18, roll=math.pi, pitch=0.35, yaw=0.0)
+                j1 = 0.85 if side == "left" else -0.85
+                q_target = np.array([j1, 0.80, -1.75, 0.0, 0.60, 0.0], dtype=float)
+                p_fk, r_fk = self.kin.fk(q_target)
+                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
+                pose = Pose6D(
+                    x=round(float(p_fk[0]), 4),
+                    y=round(float(p_fk[1]), 4),
+                    z=round(float(p_fk[2]), 4),
+                    roll=round(float(rx), 4),
+                    pitch=round(float(ry), 4),
+                    yaw=round(float(rz), 4),
+                )
             elif cmd.preset == "top_down":
-                pose = Pose6D(x=0.38, y=0.18 * y_sign, z=0.26, roll=math.pi, pitch=0.0, yaw=0.0)
+                pose = Pose6D(x=0.32, y=0.16 * y_sign, z=0.25, roll=math.pi, pitch=0.0, yaw=0.0)
+                rot_tgt = R.from_euler("xyz", [pose.roll, pose.pitch, pose.yaw]).as_matrix()
+                ik = self.kin.ik_bounded(
+                    np.array([pose.x, pose.y, pose.z]),
+                    rot_tgt,
+                    np.asarray(arm.joints_rad, dtype=float),
+                    self._ori_flex_rad,
+                )
+                q_target = ik.joints_rad
+                p_fk, r_fk = self.kin.fk(q_target)
+                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
+                pose = Pose6D(
+                    x=round(float(p_fk[0]), 4),
+                    y=round(float(p_fk[1]), 4),
+                    z=round(float(p_fk[2]), 4),
+                    roll=round(float(rx), 4),
+                    pitch=round(float(ry), 4),
+                    yaw=round(float(rz), 4),
+                )
             else:  # lift_test (+5 cm)
                 pose = arm.end_pose.model_copy()
                 pose.z = min(0.65, pose.z + 0.05)
+                rot_tgt = R.from_euler("xyz", [pose.roll, pose.pitch, pose.yaw]).as_matrix()
+                ik = self.kin.ik_bounded(
+                    np.array([pose.x, pose.y, pose.z]),
+                    rot_tgt,
+                    np.asarray(arm.joints_rad, dtype=float),
+                    self._ori_flex_rad,
+                )
+                q_target = ik.joints_rad
+                p_fk, r_fk = self.kin.fk(q_target)
+                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
+                pose = Pose6D(
+                    x=round(float(p_fk[0]), 4),
+                    y=round(float(p_fk[1]), 4),
+                    z=round(float(p_fk[2]), 4),
+                    roll=round(float(rx), 4),
+                    pitch=round(float(ry), 4),
+                    yaw=round(float(rz), 4),
+                )
 
             other = self._arms["right" if side == "left" else "left"]
             guard = self.safety.guard_arm_target(side, arm.end_pose, pose, other.end_pose)
-            arm.end_pose = guard.pose
-            arm.deg_from_down = _pose_deg_from_down(guard.pose)
+            if not guard.clamped:
+                arm.joints_rad = [round(float(v), 4) for v in q_target]
+                arm.end_pose = guard.pose
+            else:
+                arm.end_pose = guard.pose
+            arm.tcp_vel_base = [0.0] * 6
+            self._arm_twists[side] = (np.zeros(6, dtype=float), 0.0)
+            arm.deg_from_down = _pose_deg_from_down(arm.end_pose)
             arm.warning = guard.warning or None
             self._arm_setpoints[side] = arm.end_pose.model_copy()
 
@@ -872,7 +1037,8 @@ class MockRobotBackend(RobotBackend):
         with self._lock:
             self.safety.engage_estop(reason)
             self._base.vx = self._base.vy = self._base.wz = 0.0
-            self._step_target = None
+            self._base.steering_mode = "idle"
+            self._clear_arm_twists()
             if self._nav.status == "navigating":
                 self._nav.status = "canceled"
             self._last_action_summary = f"紧急停止 ({reason})"

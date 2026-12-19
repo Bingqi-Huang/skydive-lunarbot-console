@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 
-from robot_portal.backends import MockRobotBackend, RobotBackend
+from robot_portal.backends import MockRobotBackend, RealRobotBackend, RobotBackend
 from robot_portal.config import load_robot_config
 from shared.protocol import (
     ActionReceipt,
@@ -28,15 +28,17 @@ logger = logging.getLogger("robot_portal")
 def create_portal_app(backend: RobotBackend | None = None) -> FastAPI:
     config = load_robot_config()
     if backend is None:
-        mode = config.get("backend", {}).get("mode", "mock")
-        if mode != "mock":
-            raise RuntimeError(
-                f"Backend mode '{mode}' is reserved for Phase 2 real-robot bring-up. Use 'mock' for now."
-            )
-        backend = MockRobotBackend(config)
+        mode = str(config.get("backend", {}).get("mode", "mock")).lower()
+        if mode == "mock":
+            backend = MockRobotBackend(config)
+        elif mode == "real":
+            backend = RealRobotBackend(config)
+        else:
+            raise ValueError(f"Unsupported backend.mode: {mode!r} (expected 'mock' or 'real')")
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        backend.start()
         stop_evt = asyncio.Event()
 
         async def _sim_loop() -> None:
@@ -55,6 +57,7 @@ def create_portal_app(backend: RobotBackend | None = None) -> FastAPI:
                 await task
             except asyncio.CancelledError:
                 pass
+            backend.close()
 
     app = FastAPI(title="Skydive-LunarBot Robot Portal", version="0.1.0", lifespan=lifespan)
     app.state.backend = backend

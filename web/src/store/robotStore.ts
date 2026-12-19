@@ -17,6 +17,7 @@ export interface RobotConsoleClient {
   mapMeta: OccupancyMapMeta | null;
   mapReloadKey: number;
   sendCommand: (payload: Record<string, unknown>) => Promise<ActionReceipt>;
+  sendStream: (payload: Record<string, unknown>) => void;
   engageEStop: (reason?: string) => Promise<void>;
   releaseEStop: () => Promise<void>;
   annotateSemantic: (body: Record<string, unknown>) => Promise<SemanticLandmark>;
@@ -44,6 +45,7 @@ export function useRobotConsole(): RobotConsoleClient {
       const resp = await fetch("/api/map/meta");
       if (resp.ok) {
         const meta: OccupancyMapMeta = await resp.json();
+        lastMapVersionRef.current = meta.version;
         setMapMeta(meta);
         setMapReloadKey((k) => k + 1);
       }
@@ -77,7 +79,7 @@ export function useRobotConsole(): RobotConsoleClient {
             setTelemetry(t);
             setLandmarks(msg.landmarks || []);
             setHistory(msg.history || []);
-            if (t.map_version !== lastMapVersionRef.current) {
+            if (lastMapVersionRef.current > 0 && t.map_version !== lastMapVersionRef.current) {
               lastMapVersionRef.current = t.map_version;
               refreshMap();
             }
@@ -113,6 +115,18 @@ export function useRobotConsole(): RobotConsoleClient {
     });
     return resp.json();
   }, []);
+
+  const sendStream = useCallback(
+    (payload: Record<string, unknown>) => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ request_id: "stream", payload }));
+      } else {
+        void sendCommand(payload);
+      }
+    },
+    [sendCommand]
+  );
 
   const engageEStop = useCallback(async (reason = "operator_ui") => {
     await fetch(`/api/estop?reason=${encodeURIComponent(reason)}`, { method: "POST" });
@@ -180,6 +194,7 @@ export function useRobotConsole(): RobotConsoleClient {
     mapMeta,
     mapReloadKey,
     sendCommand,
+    sendStream,
     engageEStop,
     releaseEStop,
     annotateSemantic,

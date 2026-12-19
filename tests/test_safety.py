@@ -73,3 +73,24 @@ def test_piperx_fk_and_ik_bounded_convergence() -> None:
     res = kin.ik_bounded(target_pos, rot, q_ref, ori_flex_rad=math.radians(15.0))
     assert res.converged is True
     assert res.pos_err_m < 0.003
+
+
+def test_piperx_differential_ik_tracks_twist_and_damps_singularity() -> None:
+    kin = PiperXKinematics()
+    q = np.array([0.55, 1.45, -1.25, 0.0, 0.75, 0.0], dtype=float)
+    pos0, _ = kin.fk(q)
+    twist = np.array([0.08, -0.06, 0.04, 0.0, 0.3, -0.4], dtype=float)
+    dt = 0.05
+    diff = kin.step_differential_ik(q, twist, dt)
+    dp = diff.pos_achieved - pos0
+    # Over 50 ms at [0.08, -0.06, 0.04] m/s -> ~ [4, -3, 2] mm
+    assert abs(dp[0] - 0.004) < 0.001
+    assert abs(dp[1] + 0.003) < 0.001
+    assert abs(dp[2] - 0.002) < 0.001
+    assert diff.singularity_damped is False
+
+    # Near outstretched shoulder/elbow singularity -> adaptive damping triggers cleanly without NaN
+    q_sing = np.array([0.0, 0.1, -0.02, 0.0, 0.0, 0.0], dtype=float)
+    diff_sing = kin.step_differential_ik(q_sing, np.array([0.1, 0.0, 0.0, 0.0, 0.0, 0.0]), dt)
+    assert diff_sing.singularity_damped is True
+    assert np.all(np.isfinite(diff_sing.joints_rad))

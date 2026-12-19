@@ -1,76 +1,185 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CameraPanel } from "../components/CameraPanel";
 import { LidarRadarHud } from "../components/LidarRadarHud";
 import { MapCanvas } from "../components/MapCanvas";
-import { Field, Panel, Segmented, fmtTime } from "../components/ui";
+import { Field, KV, Panel, Segmented, fmtTime } from "../components/ui";
 import type { RobotConsoleClient } from "../store/robotStore";
 
 interface ExplorePageProps {
   client: RobotConsoleClient;
 }
 
-type DriveMode = "step" | "velocity";
-type TagSource = "skydive" | "human_voice";
-
 const STEERING_LABEL: Record<string, string> = {
-  omni: "全向",
+  idle: "静止",
+  holonomic: "全向合成",
+  omni: "全向平移",
   spin: "原地自旋",
-  ackermann: "阿克曼",
 };
 
-const DRIVE_KEYS: { key: string; label: string; dx: number; dy: number; dyaw: number; tone?: string }[] = [
-  { key: "Q", label: "左转", dx: 0, dy: 0, dyaw: 1, tone: "btn-rot" },
-  { key: "W", label: "前进", dx: 1, dy: 0, dyaw: 0 },
-  { key: "E", label: "右转", dx: 0, dy: 0, dyaw: -1, tone: "btn-rot" },
-  { key: "A", label: "左移", dx: 0, dy: 1, dyaw: 0 },
-  { key: "S", label: "后退", dx: -1, dy: 0, dyaw: 0 },
-  { key: "D", label: "右移", dx: 0, dy: -1, dyaw: 0 },
+const SPEED_TIERS = [
+  { value: 0.4, label: "慢 0.4×" },
+  { value: 0.7, label: "中 0.7×" },
+  { value: 1.0, label: "快 1.0×" },
 ];
 
+const MAX_VX = 0.50;
+const MAX_VY = 0.35;
+const MAX_WZ = 0.80;
+
+const DRIVE_KEYS: { key: string; label: string; tone?: string }[] = [
+  { key: "q", label: "左转", tone: "btn-rot" },
+  { key: "w", label: "前进" },
+  { key: "e", label: "右转", tone: "btn-rot" },
+  { key: "a", label: "左移" },
+  { key: "s", label: "后退" },
+  { key: "d", label: "右移" },
+];
+
+const DRIVE_KEY_SET = new Set(DRIVE_KEYS.map((k) => k.key));
+
 export const ExplorePage: React.FC<ExplorePageProps> = ({ client }) => {
-  const { telemetry, landmarks, history, mapMeta, mapReloadKey, sendCommand, annotateSemantic, queryDepth } = client;
-  const [driveMode, setDriveMode] = useState<DriveMode>("step");
-  const [stepM, setStepM] = useState<number>(0.3);
+  const { telemetry, landmarks, history, mapMeta, mapReloadKey, sendStream, annotateSemantic, queryDepth } = client;
+  const [speedScale, setSpeedScale] = useState<number>(0.7);
+  const [activeKeys, setActiveKeys] = useState<Set<string>>(() => new Set());
   const [tagName, setTagName] = useState("");
   const [tagNote, setTagNote] = useState("");
-  const [tagSource, setTagSource] = useState<TagSource>("skydive");
   const [clickArmed, setClickArmed] = useState(false);
   const [feedback, setFeedback] = useState("");
 
-  const drive = useCallback(
-    (dx: number, dy: number, dyaw: number) => {
-      if (driveMode === "step") {
-        void sendCommand({
-          cmd: "base_move",
-          mode: "step",
-          vx: dx * stepM,
-          vy: dy * stepM * 0.8,
-          wz: dyaw * ((15 * Math.PI) / 180),
-        });
-      } else {
-        void sendCommand({
-          cmd: "base_move",
-          mode: "velocity",
-          vx: dx * 0.35,
-          vy: dy * 0.25,
-          wz: dyaw * 0.55,
-          duration_s: 0.45,
-        });
+  const heldKeysRef = useRef<Set<string>>(new Set());
+  const heldPointersRef = useRef<Map<number, string>>(new Map());
+  const timerRef = useRef<number | null>(null);
+  const speedScaleRef = useRef(speedScale);
+  speedScaleRef.current = speedScale;
+
+  const computeUnion = useCallback((): Set<string> => {
+    const union = new Set<string>(heldKeysRef.current);
+    for (const k of heldPointersRef.current.values()) {
+      union.add(k);
+    }
+    return union;
+  }, []);
+
+  const computeVelocity = useCallback((keys: Set<string>, scale: number) => {
+    const dx = (keys.has("w") ? 1 : 0) - (keys.has("s") ? 1 : 0);
+    const dy = (keys.has("a") ? 1 : 0) - (keys.has("d") ? 1 : 0);
+    const dw = (keys.has("q") ? 1 : 0) - (keys.has("e") ? 1 : 0);
+    const norm = dx !== 0 && dy !== 0 ? Math.hypot(dx, dy) : 1;
+    return {
+      vx: Number(((dx / norm) * MAX_VX * scale).toFixed(4)),
+      vy: Number(((dy / norm) * MAX_VY * scale).toFixed(4)),
+      wz: Number((dw * MAX_WZ * scale).toFixed(4)),
+    };
+  }, []);
+
+  const stopLoop = useCallback(
+    (sendStop: boolean) => {
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      if (sendStop) {
+        sendStream({ cmd: "base_move", vx: 0, vy: 0, wz: 0, duration_s: 0.1 });
       }
     },
-    [driveMode, sendCommand, stepM]
+    [sendStream]
   );
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-      const k = DRIVE_KEYS.find((d) => d.key.toLowerCase() === e.key.toLowerCase());
-      if (k) drive(k.dx, k.dy, k.dyaw);
+  const syncStreaming = useCallback(() => {
+    const union = computeUnion();
+    setActiveKeys(union);
+    const { vx, vy, wz } = computeVelocity(union, speedScaleRef.current);
+    const moving = Math.abs(vx) > 1e-4 || Math.abs(vy) > 1e-4 || Math.abs(wz) > 1e-4;
+
+    if (!moving) {
+      stopLoop(true);
+      return;
+    }
+
+    const emit = () => {
+      const cur = computeUnion();
+      const vel = computeVelocity(cur, speedScaleRef.current);
+      if (Math.abs(vel.vx) < 1e-4 && Math.abs(vel.vy) < 1e-4 && Math.abs(vel.wz) < 1e-4) {
+        stopLoop(true);
+        return;
+      }
+      sendStream({ cmd: "base_move", ...vel, duration_s: 0.22 });
     };
+
+    emit();
+    if (timerRef.current === null) {
+      timerRef.current = window.setInterval(emit, 50);
+    }
+  }, [computeUnion, computeVelocity, sendStream, stopLoop]);
+
+  const releaseAll = useCallback(() => {
+    if (heldKeysRef.current.size === 0 && heldPointersRef.current.size === 0 && timerRef.current === null) {
+      return;
+    }
+    heldKeysRef.current.clear();
+    heldPointersRef.current.clear();
+    setActiveKeys(new Set());
+    stopLoop(true);
+  }, [stopLoop]);
+
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return Boolean(el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (!DRIVE_KEY_SET.has(k) || e.repeat) return;
+      e.preventDefault();
+      if (!heldKeysRef.current.has(k)) {
+        heldKeysRef.current.add(k);
+        syncStreaming();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (heldKeysRef.current.delete(k)) {
+        syncStreaming();
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) releaseAll();
+    };
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drive]);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseAll);
+      document.removeEventListener("visibilitychange", onVisibility);
+      releaseAll();
+    };
+  }, [releaseAll, syncStreaming]);
+
+  const handleBtnPointerDown = (key: string) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if synthetic event without pointer capture support
+    }
+    heldPointersRef.current.set(e.pointerId, key);
+    syncStreaming();
+  };
+
+  const handleBtnPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (heldPointersRef.current.delete(e.pointerId)) {
+      syncStreaming();
+    }
+  };
 
   const annotate = async (body: Record<string, unknown>) => {
     if (!tagName.trim()) {
@@ -78,7 +187,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ client }) => {
       return;
     }
     try {
-      const lm = await annotateSemantic({ name: tagName.trim(), note: tagNote.trim(), source: tagSource, ...body });
+      const lm = await annotateSemantic({ name: tagName.trim(), note: tagNote.trim(), ...body });
       setFeedback(`已记录「${lm.name}」 · (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`);
       setTagName("");
       setTagNote("");
@@ -89,6 +198,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ client }) => {
   };
 
   const pose = telemetry?.base.pose;
+  const base = telemetry?.base;
 
   return (
     <div className="layout layout-explore">
@@ -141,33 +251,35 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ client }) => {
       </div>
 
       <aside className="column sidebar">
-        <Panel title="底盘" extra={<span>{STEERING_LABEL[telemetry?.base.steering_mode ?? "omni"]}</span>}>
-          <Segmented<DriveMode>
-            options={[
-              { value: "step", label: "单步" },
-              { value: "velocity", label: "连续" },
-            ]}
-            value={driveMode}
-            onChange={setDriveMode}
-          />
-          {driveMode === "step" ? (
-            <Field label="步长" aside="转向 15°">
-              <Segmented<number>
-                options={[0.15, 0.3, 0.5].map((v) => ({ value: v, label: `${v} m` }))}
-                value={stepM}
-                onChange={setStepM}
-              />
-            </Field>
-          ) : (
-            <p className="note">连续模式下每次按键维持约 0.45 s 速度，松开即停。</p>
-          )}
+        <Panel title="底盘 · 全向连续控制" extra={<span>{STEERING_LABEL[base?.steering_mode ?? "idle"] ?? "静止"}</span>}>
+          <Field label="速度档位" aside="支持多键同时按住合成移动">
+            <Segmented<number> options={SPEED_TIERS} value={speedScale} onChange={setSpeedScale} />
+          </Field>
           <div className="drive-pad">
-            {DRIVE_KEYS.map((k) => (
-              <button key={k.key} type="button" className={`btn key ${k.tone ?? ""}`} onClick={() => drive(k.dx, k.dy, k.dyaw)}>
-                <kbd>{k.key}</kbd>
-                <span>{k.label}</span>
-              </button>
-            ))}
+            {DRIVE_KEYS.map((k) => {
+              const isHeld = activeKeys.has(k.key);
+              return (
+                <button
+                  key={k.key}
+                  type="button"
+                  className={`btn key ${k.tone ?? ""} ${isHeld ? "held" : ""}`}
+                  onPointerDown={handleBtnPointerDown(k.key)}
+                  onPointerUp={handleBtnPointerUp}
+                  onPointerCancel={handleBtnPointerUp}
+                  onLostPointerCapture={handleBtnPointerUp}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  <kbd>{k.key.toUpperCase()}</kbd>
+                  <span>{k.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="kv-list">
+            <KV
+              label="当前合成速度"
+              value={base ? `${base.vx.toFixed(2)}, ${base.vy.toFixed(2)} m/s · ${base.wz.toFixed(2)} r/s` : "—"}
+            />
           </div>
         </Panel>
 
@@ -186,16 +298,6 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ client }) => {
             value={tagNote}
             onChange={(e) => setTagNote(e.target.value)}
           />
-          <Field label="来源">
-            <Segmented<TagSource>
-              options={[
-                { value: "skydive", label: "Skydive 视觉" },
-                { value: "human_voice", label: "人工口述" },
-              ]}
-              value={tagSource}
-              onChange={setTagSource}
-            />
-          </Field>
           <div className="btn-row">
             <button type="button" className="btn btn-primary" onClick={() => void annotate({ mode: "front" })}>
               记录前方

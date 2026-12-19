@@ -144,6 +144,18 @@ class PortalClient:
                     pass
             await asyncio.sleep(0.15)
 
+    async def send_stream(self, envelope: CommandEnvelope) -> None:
+        """Fire-and-forget low-latency streaming send for 20 Hz velocity/twist commands."""
+        if self._direct is not None:
+            self._direct.handle_command(envelope)
+            return
+        if self._ws is None or not self._connected:
+            return
+        try:
+            await self._ws.send(envelope.model_dump_json())
+        except Exception:
+            pass
+
     async def send_command(self, envelope: CommandEnvelope, timeout: float = 4.0) -> ActionReceipt:
         if self._direct is not None:
             return self._direct.handle_command(envelope)

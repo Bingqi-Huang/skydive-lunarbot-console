@@ -47,8 +47,10 @@ class ActionGate:
         if summary:
             self._last_summary = summary
 
-    def record(self, receipt: ActionReceipt) -> None:
+    def record(self, receipt: ActionReceipt, *, add_to_history: bool = True) -> None:
         self._last_summary = receipt.message or receipt.cmd
+        if not add_to_history and receipt.ok and not receipt.clamped:
+            return
         self._history.appendleft(
             ActionLogEntry(
                 timestamp_ms=int(time.time() * 1000),
@@ -73,11 +75,17 @@ class ActionGate:
             for item in self._history
         ]
 
-    async def execute_locked(self, coro_fn, *, bypass_lock: bool = False) -> ActionReceipt:
+    async def execute_locked(
+        self,
+        coro_fn,
+        *,
+        bypass_lock: bool = False,
+        record_history: bool = True,
+    ) -> ActionReceipt:
         """Run a command coroutine while maintaining explicit BUSY -> READY transitions."""
         if bypass_lock:
             receipt = await coro_fn()
-            self.record(receipt)
+            self.record(receipt, add_to_history=record_history)
             return receipt
 
         async with self._lock:
@@ -86,9 +94,9 @@ class ActionGate:
                 self._state = "BUSY"
             try:
                 receipt = await coro_fn()
-                self.record(receipt)
+                self.record(receipt, add_to_history=record_history)
                 if not prev_estop:
-                    self._state = "READY" if receipt.ok else "READY"
+                    self._state = "READY"
                 return receipt
             except Exception as exc:
                 self._state = "ERROR"
@@ -98,6 +106,6 @@ class ActionGate:
                     cmd="error",
                     message=f"指令执行异常: {exc}",
                 )
-                self.record(err_receipt)
+                self.record(err_receipt, add_to_history=True)
                 self._state = "READY"
                 return err_receipt

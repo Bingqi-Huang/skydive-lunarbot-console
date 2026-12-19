@@ -64,10 +64,13 @@ def create_console_app(
             gate.set_estop(envelope.payload.engage, receipt.message)
             return receipt
 
-        bypass = cmd_name in ("heartbeat", "nav_cancel", "base_move") and getattr(
-            envelope.payload, "mode", None
-        ) == "velocity"
-        return await gate.execute_locked(lambda: portal.send_command(envelope), bypass_lock=bypass)
+        is_stream = cmd_name in ("heartbeat", "base_move", "arm_twist", "nav_cancel")
+        record_hist = cmd_name not in ("heartbeat", "base_move", "arm_twist")
+        return await gate.execute_locked(
+            lambda: portal.send_command(envelope),
+            bypass_lock=is_stream,
+            record_history=record_hist,
+        )
 
     async def _annotate_semantic(req: AnnotateSemanticRequest) -> SemanticLandmark:
         telem = portal.latest_telemetry()
@@ -302,6 +305,9 @@ def create_console_app(
             while True:
                 raw = await websocket.receive_json()
                 envelope = CommandEnvelope.model_validate(raw)
+                if envelope.request_id == "stream" and envelope.payload.cmd in ("base_move", "arm_twist"):
+                    await portal.send_stream(envelope)
+                    continue
                 if not envelope.request_id or envelope.request_id == "req":
                     envelope.request_id = gate.new_request_id()
                 receipt = await _dispatch_command(envelope)

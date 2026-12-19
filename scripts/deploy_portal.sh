@@ -14,8 +14,8 @@ fi
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 rsync -avz --delete \
   --exclude '__pycache__' --exclude '.venv' --exclude '*.pyc' \
-  "$ROOT_DIR/shared" "$ROOT_DIR/robot_portal" "$ROOT_DIR/configs" "$ROOT_DIR/pyproject.toml" \
+  "$ROOT_DIR/shared" "$ROOT_DIR/robot_portal" "$ROOT_DIR/configs" "$ROOT_DIR/scripts" "$ROOT_DIR/pyproject.toml" \
   "$ROBOT_SSH:$REMOTE_DIR/"
 
 echo "[deploy_portal] 同步完成。可在机载端执行："
-echo "  ssh $ROBOT_SSH 'cd $REMOTE_DIR && python3 -m robot_portal.main'"
+echo "  ssh $ROBOT_SSH 'cd $REMOTE_DIR && bash scripts/run_real_portal.sh'"

@@ -14,7 +14,13 @@ from shared.protocol import (
 
 
 class RobotBackend(ABC):
-    """Unified hardware contract implemented by MockRobotBackend and Phase 2 real adapters."""
+    """Unified hardware contract implemented by MockRobotBackend and RealRobotBackend."""
+
+    def start(self) -> None:
+        """Optional startup hook called during server lifespan startup."""
+
+    def close(self) -> None:
+        """Optional shutdown hook called during server lifespan teardown."""
 
     @abstractmethod
     def step(self, dt: float) -> None:

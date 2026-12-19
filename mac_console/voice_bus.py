@@ -22,9 +22,9 @@ class VoiceSimulateRequest(BaseModel):
 
 ROBOT_TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
-        "name": "base_move_step",
-        "description": "操控 Ranger Mini 四轮独立转向底盘按步长前/后/横移/原地旋转",
-        "parameters": {"vx_m": "float", "vy_m": "float", "wz_rad": "float"},
+        "name": "base_move",
+        "description": "持续发送 Ranger Mini 四轮独立转向底盘的全向合成速度矢量 (vx, vy, wz)",
+        "parameters": {"vx": "float (m/s)", "vy": "float (m/s)", "wz": "float (rad/s)"},
     },
     {
         "name": "annotate_semantic_landmark",
@@ -37,9 +37,9 @@ ROBOT_TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"landmark_name": "string"},
     },
     {
-        "name": "arm_delta_move",
-        "description": "控制左/右 PiperX 机械臂沿场景系或夹爪系增量平移与旋转",
-        "parameters": {"arm": "left | right", "frame": "base | tool", "dx": "float", "dy": "float", "dz": "float"},
+        "name": "arm_twist",
+        "description": "持续控制左/右 PiperX 机械臂末端相对于 base 坐标系的 6 自由度微分速度 (vx, vy, vz, wx, wy, wz)",
+        "parameters": {"arm": "left | right", "vx": "float", "vy": "float", "vz": "float", "wx": "float", "wy": "float", "wz": "float"},
     },
     {
         "name": "emergency_stop",
@@ -91,7 +91,6 @@ class VoiceInteractionBus:
                 AnnotateSemanticRequest(
                     name=name,
                     mode=mode,  # type: ignore[arg-type]
-                    source="human_voice",
                     note=f"语音口述: {utterance}",
                 )
             )

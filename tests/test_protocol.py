@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from shared.protocol import (
     ArmDeltaCommand,
+    ArmTwistCommand,
     BaseMoveCommand,
     CommandEnvelope,
     EStopCommand,
@@ -24,13 +25,16 @@ def test_telemetry_roundtrip() -> None:
 
 def test_command_discriminator_parsing() -> None:
     samples = [
-        {"request_id": "1", "payload": {"cmd": "base_move", "mode": "step", "vx": 0.3}},
-        {"request_id": "2", "payload": {"cmd": "arm_delta", "arm": "left", "frame": "tool", "dz": -0.02}},
-        {"request_id": "3", "payload": {"cmd": "nav_goal", "x": 1.2, "y": -0.5, "label": "茶水间"}},
-        {"request_id": "4", "payload": {"cmd": "estop", "engage": True}},
+        {"request_id": "1", "payload": {"cmd": "base_move", "vx": 0.3, "vy": 0.15, "wz": -0.4}},
+        {"request_id": "2", "payload": {"cmd": "arm_twist", "arm": "left", "vx": 0.05, "wz": 0.4}},
+        {"request_id": "3", "payload": {"cmd": "arm_delta", "arm": "left", "frame": "base", "dz": -0.02}},
+        {"request_id": "4", "payload": {"cmd": "nav_goal", "x": 1.2, "y": -0.5, "label": "茶水间"}},
+        {"request_id": "5", "payload": {"cmd": "estop", "engage": True}},
     ]
     parsed = [CommandEnvelope.model_validate(s) for s in samples]
     assert isinstance(parsed[0].payload, BaseMoveCommand)
-    assert isinstance(parsed[1].payload, ArmDeltaCommand)
-    assert isinstance(parsed[2].payload, NavGoalCommand)
-    assert isinstance(parsed[3].payload, EStopCommand)
+    assert not hasattr(parsed[0].payload, "mode")
+    assert isinstance(parsed[1].payload, ArmTwistCommand)
+    assert isinstance(parsed[2].payload, ArmDeltaCommand)
+    assert isinstance(parsed[3].payload, NavGoalCommand)
+    assert isinstance(parsed[4].payload, EStopCommand)

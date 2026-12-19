@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 from scipy.spatial.transform import Rotation as R
@@ -70,6 +70,16 @@ class IKResult:
     relaxed: bool = False
 
 
+@dataclass
+class DiffIKResult:
+    joints_rad: np.ndarray
+    dq_rad_s: np.ndarray
+    pos_achieved: np.ndarray
+    rot_achieved: np.ndarray
+    singularity_damped: bool = False
+    limit_clamped: bool = False
+
+
 class PiperXKinematics:
     """Pure NumPy/SciPy FK + DLS IK + bounded-orientation IK for a 6-DoF PiperX arm."""
 
@@ -91,6 +101,23 @@ class PiperXKinematics:
         )
         self._q_min = limits[:, 0] + margin_rad
         self._q_max = limits[:, 1] - margin_rad
+
+    @classmethod
+    def from_config(cls, config: dict[str, Any]) -> PiperXKinematics:
+        """Build PiperXKinematics from optional `arms.mdh` / `arms.joint_limits` config."""
+        arms_cfg = config.get("arms", {})
+        mdh_cfg = arms_cfg.get("mdh")
+        mdh = None
+        if isinstance(mdh_cfg, dict) and all(k in mdh_cfg for k in ("a", "alpha", "theta_offset", "d")):
+            mdh = {
+                "a": np.asarray(mdh_cfg["a"], dtype=float),
+                "alpha": np.asarray(mdh_cfg["alpha"], dtype=float),
+                "theta_offset": np.asarray(mdh_cfg["theta_offset"], dtype=float),
+                "d": np.asarray(mdh_cfg["d"], dtype=float),
+            }
+        limits_cfg = arms_cfg.get("joint_limits")
+        joint_limits = np.asarray(limits_cfg, dtype=float) if limits_cfg is not None else None
+        return cls(mdh=mdh, joint_limits=joint_limits)
 
     def clamp_joints(self, q: np.ndarray) -> np.ndarray:
         return np.clip(np.asarray(q, dtype=float), self._q_min, self._q_max)
@@ -201,3 +228,42 @@ class PiperXKinematics:
         bounded = self.solve_ik(target_pos, clamped_rot, pos_only.joints_rad, ori_weight=0.8)
         bounded.relaxed = True
         return bounded
+
+    def step_differential_ik(
+        self,
+        q_cur: np.ndarray,
+        twist_base: np.ndarray,
+        dt: float,
+        damping: float = 0.025,
+        singularity_thresh: float = 0.05,
+        max_joint_vel: float = 1.8,
+    ) -> DiffIKResult:
+        """Resolved-rate differential kinematics: map base-frame twist to smooth joint increments."""
+        q = self.clamp_joints(q_cur)
+        twist = np.asarray(twist_base, dtype=float)
+        J = self._jacobian(q)
+        s_min = float(np.linalg.svd(J, compute_uv=False)[-1])
+
+        singularity_damped = False
+        lam = damping
+        if s_min < singularity_thresh:
+            lam = math.sqrt(damping**2 + (singularity_thresh - s_min) * 0.4)
+            singularity_damped = True
+
+        dq = J.T @ np.linalg.solve(J @ J.T + (lam**2) * np.eye(6), twist)
+        max_dq = float(np.max(np.abs(dq)))
+        if max_dq > max_joint_vel:
+            dq = dq * (max_joint_vel / max_dq)
+
+        q_raw = q + dq * dt
+        q_next = self.clamp_joints(q_raw)
+        limit_clamped = bool(np.any(np.abs(q_next - q_raw) > 1e-6))
+        pos_achieved, rot_achieved = self.fk(q_next)
+        return DiffIKResult(
+            joints_rad=q_next,
+            dq_rad_s=dq,
+            pos_achieved=pos_achieved,
+            rot_achieved=rot_achieved,
+            singularity_damped=singularity_damped,
+            limit_clamped=limit_clamped,
+        )

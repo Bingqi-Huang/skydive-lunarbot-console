@@ -49,23 +49,50 @@ def test_mac_console_full_workflow(tmp_path: Path) -> None:
 
         s0 = client.get("/api/state").json()
         x0 = s0["telemetry"]["base"]["pose"]["x"]
+        y0 = s0["telemetry"]["base"]["pose"]["y"]
+        yaw0 = s0["telemetry"]["base"]["pose"]["yaw"]
 
-        # 2. Base WASDQE step movement
+        # 2. Base continuous holonomic velocity (simultaneous vx, vy, wz)
         r_base = client.post(
             "/api/command",
-            json={"request_id": "t1", "payload": {"cmd": "base_move", "mode": "step", "vx": 0.25}},
+            json={
+                "request_id": "t1",
+                "payload": {"cmd": "base_move", "vx": 0.30, "vy": 0.20, "wz": 0.50, "duration_s": 0.30},
+            },
         ).json()
         assert r_base["ok"] is True
+        backend.step(0.05)
+        backend.step(0.05)
         s1 = client.get("/api/state").json()
+        assert s1["telemetry"]["base"]["steering_mode"] == "holonomic"
         assert s1["telemetry"]["base"]["pose"]["x"] != x0
+        assert s1["telemetry"]["base"]["pose"]["y"] != y0
+        assert s1["telemetry"]["base"]["pose"]["yaw"] != yaw0
 
-        # 3. Arm delta + gripper + lift
-        r_arm = client.post(
+        # Stop immediately on zero velocity
+        client.post(
             "/api/command",
-            json={"request_id": "t2", "payload": {"cmd": "arm_delta", "arm": "left", "frame": "base", "dx": 0.02, "dz": -0.02}},
+            json={"request_id": "t1_stop", "payload": {"cmd": "base_move", "vx": 0.0, "vy": 0.0, "wz": 0.0}},
+        )
+        assert client.get("/api/state").json()["telemetry"]["base"]["steering_mode"] == "idle"
+
+        # 3. Dual-arm simultaneous differential twist + gripper + lift
+        lx0 = s0["telemetry"]["left_arm"]["end_pose"]["x"]
+        rz0 = s0["telemetry"]["right_arm"]["end_pose"]["z"]
+        r_arm_l = client.post(
+            "/api/command",
+            json={"request_id": "t2_l", "payload": {"cmd": "arm_twist", "arm": "left", "vx": 0.10, "duration_s": 0.3}},
         ).json()
-        assert r_arm["ok"] is True
-        assert abs(r_arm["details"]["last_delta"]["dx_mm"] - 20.0) < 0.2
+        r_arm_r = client.post(
+            "/api/command",
+            json={"request_id": "t2_r", "payload": {"cmd": "arm_twist", "arm": "right", "vz": 0.10, "duration_s": 0.3}},
+        ).json()
+        assert r_arm_l["ok"] is True and r_arm_r["ok"] is True
+        backend.step(0.05)
+        backend.step(0.05)
+        s_arms = client.get("/api/state").json()
+        assert s_arms["telemetry"]["left_arm"]["end_pose"]["x"] > lx0 + 0.005
+        assert s_arms["telemetry"]["right_arm"]["end_pose"]["z"] > rz0 + 0.005
 
         r_grip = client.post(
             "/api/command",
@@ -79,10 +106,10 @@ def test_mac_console_full_workflow(tmp_path: Path) -> None:
         ).json()
         assert r_lift["ok"] is True
 
-        # 4. Semantic annotation via camera click + map bundle save/load
+        # 4. Unified semantic annotation (without source) + map bundle save/load
         lm = client.post(
             "/api/semantics/annotate",
-            json={"name": "实验桌", "mode": "camera_click", "camera_id": "scene", "u": 0.5, "v": 0.65, "source": "skydive"},
+            json={"name": "实验桌", "mode": "camera_click", "camera_id": "scene", "u": 0.5, "v": 0.65},
         ).json()
         assert lm["name"] == "实验桌"
         assert len(client.get("/api/semantics").json()) == 1
@@ -113,13 +140,14 @@ def test_mac_console_full_workflow(tmp_path: Path) -> None:
         assert client.post("/api/estop").json()["estop_active"] is True
         r_blocked = client.post(
             "/api/command",
-            json={"request_id": "t7", "payload": {"cmd": "base_move", "mode": "step", "vx": 0.2}},
+            json={"request_id": "t7", "payload": {"cmd": "base_move", "vx": 0.2}},
         ).json()
         assert r_blocked["ok"] is False
         assert client.post("/api/estop/release").json()["estop_active"] is False
 
-        # 8. Browser WebSocket receives live console_state
+        # 8. Browser WebSocket streaming command updates telemetry & receives console_state
         with client.websocket_connect("/ws/console") as ws:
+            ws.send_json({"request_id": "stream", "payload": {"cmd": "base_move", "vx": 0.25, "vy": -0.15, "wz": 0.3}})
             msg = ws.receive_json()
             assert msg["type"] == "console_state"
             assert len(msg["landmarks"]) == 2
