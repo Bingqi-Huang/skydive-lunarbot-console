@@ -1,0 +1,1699 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="lunarbot_full">
+  
+  
+  <link name="base_footprint" />
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0.01 0 0.06" rpy="0 0 0" />
+      <mass value="77.6" />
+      <inertia ixx="3.7920533" ixy="0" ixz="0" iyy="5.5277067" iyz="0" izz="4.9689867" />
+    </inertial>
+    <visual name="ranger_chassis_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/ranger_chassis.obj" />
+      </geometry>
+      <material name="ranger_chassis_vis_mat">
+        <color rgba="0.22 0.23 0.26 1" />
+      </material>
+    </visual>
+    <visual name="base_plate_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/base_plate.obj" />
+      </geometry>
+      <material name="base_plate_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <visual name="torso_shell_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/torso_shell.obj" />
+      </geometry>
+      <material name="torso_shell_vis_mat">
+        <color rgba="0.9 0.91 0.93 1" />
+      </material>
+    </visual>
+    <visual name="nav_tower_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/nav_tower.obj" />
+      </geometry>
+      <material name="nav_tower_vis_mat">
+        <color rgba="0.2 0.22 0.25 1" />
+      </material>
+    </visual>
+    <visual name="lift_structure_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/lift_structure.obj" />
+      </geometry>
+      <material name="lift_structure_vis_mat">
+        <color rgba="0.68 0.7 0.74 1" />
+      </material>
+    </visual>
+    <visual name="electronics_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/electronics.obj" />
+      </geometry>
+      <material name="electronics_vis_mat">
+        <color rgba="0.19 0.21 0.24 1" />
+      </material>
+    </visual>
+    <visual name="camera_pillar_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/chassis/camera_pillar.obj" />
+      </geometry>
+      <material name="camera_pillar_vis_mat">
+        <color rgba="0.72 0.74 0.77 1" />
+      </material>
+    </visual>
+    <visual name="panel_left_upper_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/panels/panel_left_upper.obj" />
+      </geometry>
+    </visual>
+    <visual name="panel_left_lower_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/panels/panel_left_lower.obj" />
+      </geometry>
+    </visual>
+    <visual name="panel_right_upper_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/panels/panel_right_upper.obj" />
+      </geometry>
+    </visual>
+    <visual name="panel_right_lower_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/panels/panel_right_lower.obj" />
+      </geometry>
+    </visual>
+    <collision name="chassis_box_col">
+      <origin xyz="0 0 -0.072" rpy="0 0 0" />
+      <geometry>
+        <box size="0.72 0.5 0.165" />
+      </geometry>
+    </collision>
+    <collision name="torso_box_col">
+      <origin xyz="-0.162 0 0.325" rpy="0 0 0" />
+      <geometry>
+        <box size="0.455 0.5 0.628" />
+      </geometry>
+    </collision>
+    <collision name="nav_tower_col">
+      <origin xyz="0.298 0 0.181" rpy="0 0 0" />
+      <geometry>
+        <box size="0.125 0.15 0.34" />
+      </geometry>
+    </collision>
+    <collision name="lift_tower_col">
+      <origin xyz="0.025 0 0.461" rpy="0 0 0" />
+      <geometry>
+        <box size="0.155 0.32 0.9" />
+      </geometry>
+    </collision>
+    <collision name="camera_pillar_col">
+      <origin xyz="0.232 0 0.386" rpy="0 0 0" />
+      <geometry>
+        <box size="0.03 0.045 0.645" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fl_steering_link">
+    <inertial>
+      <origin xyz="0 0 -0.06" rpy="0 0 0" />
+      <mass value="1" />
+      <inertia ixx="0.0024666667" ixy="0" ixz="0" iyy="0.0021666667" iyz="0" izz="0.0013666667" />
+    </inertial>
+    <visual name="fl_steering_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/fl_steering.obj" />
+      </geometry>
+      <material name="fl_steering_vis_mat">
+        <color rgba="0.24 0.25 0.28 1" />
+      </material>
+    </visual>
+    <collision name="fl_steer_col">
+      <origin xyz="0 0 -0.03" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.035" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fl_wheel_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="4" />
+      <inertia ixx="0.012133333" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.012133333" />
+    </inertial>
+    <visual name="fl_wheel_vis">
+      <origin xyz="0 0 0.000304" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/fl_wheel.obj" />
+      </geometry>
+      <material name="fl_wheel_vis_mat">
+        <color rgba="0.14 0.14 0.15 1" />
+      </material>
+    </visual>
+    <collision name="fl_wheel_col">
+      <origin xyz="0 0 0" rpy="1.570796 0 0" />
+      <geometry>
+        <cylinder radius="0.1" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fr_steering_link">
+    <inertial>
+      <origin xyz="0 0 -0.06" rpy="0 0 0" />
+      <mass value="1" />
+      <inertia ixx="0.0024666667" ixy="0" ixz="0" iyy="0.0021666667" iyz="0" izz="0.0013666667" />
+    </inertial>
+    <visual name="fr_steering_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/fr_steering.obj" />
+      </geometry>
+      <material name="fr_steering_vis_mat">
+        <color rgba="0.24 0.25 0.28 1" />
+      </material>
+    </visual>
+    <collision name="fr_steer_col">
+      <origin xyz="0 0 -0.03" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.035" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="fr_wheel_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="4" />
+      <inertia ixx="0.012133333" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.012133333" />
+    </inertial>
+    <visual name="fr_wheel_vis">
+      <origin xyz="0 0 0.000304" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/fr_wheel.obj" />
+      </geometry>
+      <material name="fr_wheel_vis_mat">
+        <color rgba="0.14 0.14 0.15 1" />
+      </material>
+    </visual>
+    <collision name="fr_wheel_col">
+      <origin xyz="0 0 0" rpy="1.570796 0 0" />
+      <geometry>
+        <cylinder radius="0.1" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rl_steering_link">
+    <inertial>
+      <origin xyz="0 0 -0.06" rpy="0 0 0" />
+      <mass value="1" />
+      <inertia ixx="0.0024666667" ixy="0" ixz="0" iyy="0.0021666667" iyz="0" izz="0.0013666667" />
+    </inertial>
+    <visual name="rl_steering_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/rl_steering.obj" />
+      </geometry>
+      <material name="rl_steering_vis_mat">
+        <color rgba="0.24 0.25 0.28 1" />
+      </material>
+    </visual>
+    <collision name="rl_steer_col">
+      <origin xyz="0 0 -0.03" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.035" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rl_wheel_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="4" />
+      <inertia ixx="0.012133333" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.012133333" />
+    </inertial>
+    <visual name="rl_wheel_vis">
+      <origin xyz="0 0 -4.4e-05" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/rl_wheel.obj" />
+      </geometry>
+      <material name="rl_wheel_vis_mat">
+        <color rgba="0.14 0.14 0.15 1" />
+      </material>
+    </visual>
+    <collision name="rl_wheel_col">
+      <origin xyz="0 0 0" rpy="1.570796 0 0" />
+      <geometry>
+        <cylinder radius="0.1" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rr_steering_link">
+    <inertial>
+      <origin xyz="0 0 -0.06" rpy="0 0 0" />
+      <mass value="1" />
+      <inertia ixx="0.0024666667" ixy="0" ixz="0" iyy="0.0021666667" iyz="0" izz="0.0013666667" />
+    </inertial>
+    <visual name="rr_steering_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/rr_steering.obj" />
+      </geometry>
+      <material name="rr_steering_vis_mat">
+        <color rgba="0.24 0.25 0.28 1" />
+      </material>
+    </visual>
+    <collision name="rr_steer_col">
+      <origin xyz="0 0 -0.03" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.035" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="rr_wheel_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="4" />
+      <inertia ixx="0.012133333" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.012133333" />
+    </inertial>
+    <visual name="rr_wheel_vis">
+      <origin xyz="0 0 -4.4e-05" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/wheels/rr_wheel.obj" />
+      </geometry>
+      <material name="rr_wheel_vis_mat">
+        <color rgba="0.14 0.14 0.15 1" />
+      </material>
+    </visual>
+    <collision name="rr_wheel_col">
+      <origin xyz="0 0 0" rpy="1.570796 0 0" />
+      <geometry>
+        <cylinder radius="0.1" length="0.08" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_lift_carriage_link">
+    <inertial>
+      <origin xyz="0.18 0.06 -0.01" rpy="0 0 0" />
+      <mass value="1.35" />
+      <inertia ixx="0.00657" ixy="0" ixz="0" iyy="0.019125" iyz="0" izz="0.023445" />
+    </inertial>
+    <visual name="left_lift_carriage_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/lift/left_lift_carriage.obj" />
+      </geometry>
+      <material name="left_lift_carriage_vis_mat">
+        <color rgba="0.22 0.24 0.27 1" />
+      </material>
+    </visual>
+    <collision name="left_carriage_pad_col">
+      <origin xyz="0.18 0.12 -0.049" rpy="0 0 0" />
+      <geometry>
+        <box size="0.36 0.1 0.012" />
+      </geometry>
+    </collision>
+    <collision name="left_carriage_slide_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.06 0.135 0.09" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_lift_carriage_link">
+    <inertial>
+      <origin xyz="0.18 -0.06 -0.01" rpy="0 0 0" />
+      <mass value="1.35" />
+      <inertia ixx="0.00657" ixy="0" ixz="0" iyy="0.019125" iyz="0" izz="0.023445" />
+    </inertial>
+    <visual name="right_lift_carriage_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/lift/right_lift_carriage.obj" />
+      </geometry>
+      <material name="right_lift_carriage_vis_mat">
+        <color rgba="0.22 0.24 0.27 1" />
+      </material>
+    </visual>
+    <collision name="right_carriage_pad_col">
+      <origin xyz="0.18 -0.12 -0.049" rpy="0 0 0" />
+      <geometry>
+        <box size="0.36 0.1 0.012" />
+      </geometry>
+    </collision>
+    <collision name="right_carriage_slide_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.06 0.135 0.09" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_base_link">
+    <inertial>
+      <origin xyz="-0.004736 2.6e-05 0.041452" rpy="0 0 0" />
+      <mass value="1.02" />
+      <inertia ixx="0.00267433" ixy="-7.3e-07" ixz="-0.00017389" iyy="0.00282612" iyz="4e-07" izz="0.00089624" />
+    </inertial>
+    <visual name="left_arm_base_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/base_link.obj" />
+      </geometry>
+      <material name="left_arm_base_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_base_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/base_link.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_link1">
+    <inertial>
+      <origin xyz="0.00053 -0.00039 -0.00315" rpy="0 0 0" />
+      <mass value="0.71" />
+      <inertia ixx="0.00050027" ixy="7.8e-07" ixz="6.26e-06" iyy="0.00040879" iyz="4.62e-06" izz="0.00045802" />
+    </inertial>
+    <visual name="left_arm_link1_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link1.obj" />
+      </geometry>
+      <material name="left_arm_link1_vis_mat">
+        <color rgba="0.76 0.78 0.81 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_link1_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link1.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_link2">
+    <inertial>
+      <origin xyz="0.21856 -0.00859 0.00227" rpy="0 0 0" />
+      <mass value="1.16" />
+      <inertia ixx="0.00111915" ixy="0.00182916" ixz="0.00019233" iyy="0.06763251" iyz="7.67e-06" izz="0.067559" />
+    </inertial>
+    <visual name="left_arm_link2_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link2.obj" />
+      </geometry>
+      <material name="left_arm_link2_vis_mat">
+        <color rgba="0.22 0.23 0.26 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_link2_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link2.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_link3">
+    <inertial>
+      <origin xyz="0.2014 -0.00418 -0.00141" rpy="0 0 0" />
+      <mass value="0.67" />
+      <inertia ixx="0.00033471" ixy="0.00026891" ixz="0.00013918" iyy="0.03360411" iyz="5.2e-07" izz="0.03356941" />
+    </inertial>
+    <visual name="left_arm_link3_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link3.obj" />
+      </geometry>
+      <material name="left_arm_link3_vis_mat">
+        <color rgba="0.76 0.78 0.81 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_link3_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link3.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_link4">
+    <inertial>
+      <origin xyz="0.059 -0.05831 0.002" rpy="0 0 0" />
+      <mass value="0.39" />
+      <inertia ixx="0.00120173" ixy="0.00138165" ixz="1.187e-05" iyy="0.00209324" iyz="2.17e-06" izz="0.00307814" />
+    </inertial>
+    <visual name="left_arm_link4_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link4.obj" />
+      </geometry>
+      <material name="left_arm_link4_vis_mat">
+        <color rgba="0.22 0.23 0.26 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_link4_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link4.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_link5">
+    <inertial>
+      <origin xyz="5e-05 -0.01282 -0.00429" rpy="0 0 0" />
+      <mass value="0.35" />
+      <inertia ixx="0.0002266" ixy="1.9e-07" ixz="5e-08" iyy="0.0001774" iyz="8.5e-07" izz="0.00019425" />
+    </inertial>
+    <visual name="left_arm_link5_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link5.obj" />
+      </geometry>
+      <material name="left_arm_link5_vis_mat">
+        <color rgba="0.76 0.78 0.81 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_link5_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link5.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_link6">
+    <inertial>
+      <origin xyz="0.001349 0 -0.00345" rpy="0 0 0" />
+      <mass value="0.016554" />
+      <inertia ixx="1.524768e-06" ixy="0" ixz="1.0017157e-07" iyy="1.5172132e-06" iyz="0" izz="2.8454136e-06" />
+    </inertial>
+    <visual name="left_arm_link6_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link6.obj" />
+      </geometry>
+      <material name="left_arm_link6_vis_mat">
+        <color rgba="0.25 0.27 0.3 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_link6_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link6.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_arm_flange_link">
+    <inertial>
+      <origin xyz="0.001152 0.000782 0.004798" rpy="0 0 0" />
+      <mass value="0.04" />
+      <inertia ixx="9.935389e-06" ixy="0" ixz="0" iyy="1.0508003e-05" iyz="0" izz="1.9652873e-05" />
+    </inertial>
+    <visual name="left_arm_flange_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/flange.obj" />
+      </geometry>
+      <material name="left_arm_flange_vis_mat">
+        <color rgba="0.65 0.67 0.7 1" />
+      </material>
+    </visual>
+    <collision name="left_arm_flange_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/flange.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_gripper_base_link">
+    <inertial>
+      <origin xyz="-0.000184 8.1e-05 0.032144" rpy="0 0 0" />
+      <mass value="0.45" />
+      <inertia ixx="0.00046657304" ixy="0" ixz="0" iyy="0.00020867176" iyz="0" izz="0.00044351763" />
+    </inertial>
+    <visual name="left_gripper_base_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_base.obj" />
+      </geometry>
+      <material name="left_gripper_base_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <visual name="left_wrist_cam_bracket_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/piper_wrist_cam_bracket_v2.obj" />
+      </geometry>
+      <material name="left_wrist_cam_bracket_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <collision name="left_gripper_base_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_base.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_gripper_link1">
+    <inertial>
+      <origin xyz="0.000651 -0.049193 0.009723" rpy="0 0 0" />
+      <mass value="0.025" />
+      <inertia ixx="1.0831334e-05" ixy="3.3210866e-07" ixz="-5.1777696e-08" iyy="5.4394105e-06" iyz="1.7574607e-06" izz="1.4182842e-05" />
+    </inertial>
+    <visual name="left_gripper_link1_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link1.obj" />
+      </geometry>
+      <material name="left_gripper_link1_vis_mat">
+        <color rgba="0.78 0.8 0.82 1" />
+      </material>
+    </visual>
+    <collision name="left_gripper_link1_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link1.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_gripper_link2">
+    <inertial>
+      <origin xyz="0.000651 -0.049193 0.009723" rpy="0 0 0" />
+      <mass value="0.025" />
+      <inertia ixx="1.0831334e-05" ixy="3.3210866e-07" ixz="-5.1777696e-08" iyy="5.4394105e-06" iyz="1.7574607e-06" izz="1.4182842e-05" />
+    </inertial>
+    <visual name="left_gripper_link2_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link2.obj" />
+      </geometry>
+      <material name="left_gripper_link2_vis_mat">
+        <color rgba="0.78 0.8 0.82 1" />
+      </material>
+    </visual>
+    <collision name="left_gripper_link2_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link2.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_ee_link" />
+  <link name="left_wrist_camera_front_center_link">
+    <inertial>
+      <origin xyz="-0.0125 0 0" rpy="0 0 0" />
+      <mass value="0.072" />
+      <inertia ixx="5.235e-05" ixy="0" ixz="0" iyy="7.515015e-06" iyz="0" izz="5.2365015e-05" />
+    </inertial>
+    <visual name="left_wrist_camera_visual">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/realsense_d435i.obj" />
+      </geometry>
+      <material name="left_wrist_camera_visual_mat">
+        <color rgba="0.76 0.78 0.8 1" />
+      </material>
+    </visual>
+    <collision name="left_wrist_camera_col">
+      <origin xyz="-0.012525 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.02505 0.09 0.025" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="left_wrist_camera_link" />
+  <link name="left_wrist_camera_depth_frame" />
+  <link name="left_wrist_camera_depth_optical_frame" />
+  <link name="left_wrist_camera_infra1_frame" />
+  <link name="left_wrist_camera_infra1_optical_frame" />
+  <link name="left_wrist_camera_infra2_frame" />
+  <link name="left_wrist_camera_infra2_optical_frame" />
+  <link name="left_wrist_camera_color_frame" />
+  <link name="left_wrist_camera_color_optical_frame" />
+  <link name="left_wrist_camera_accel_frame" />
+  <link name="left_wrist_camera_accel_optical_frame" />
+  <link name="left_wrist_camera_gyro_frame" />
+  <link name="left_wrist_camera_gyro_optical_frame" />
+  <link name="right_arm_base_link">
+    <inertial>
+      <origin xyz="-0.004736 2.6e-05 0.041452" rpy="0 0 0" />
+      <mass value="1.02" />
+      <inertia ixx="0.00267433" ixy="-7.3e-07" ixz="-0.00017389" iyy="0.00282612" iyz="4e-07" izz="0.00089624" />
+    </inertial>
+    <visual name="right_arm_base_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/base_link.obj" />
+      </geometry>
+      <material name="right_arm_base_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_base_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/base_link.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_link1">
+    <inertial>
+      <origin xyz="0.00053 -0.00039 -0.00315" rpy="0 0 0" />
+      <mass value="0.71" />
+      <inertia ixx="0.00050027" ixy="7.8e-07" ixz="6.26e-06" iyy="0.00040879" iyz="4.62e-06" izz="0.00045802" />
+    </inertial>
+    <visual name="right_arm_link1_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link1.obj" />
+      </geometry>
+      <material name="right_arm_link1_vis_mat">
+        <color rgba="0.76 0.78 0.81 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_link1_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link1.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_link2">
+    <inertial>
+      <origin xyz="0.21856 -0.00859 0.00227" rpy="0 0 0" />
+      <mass value="1.16" />
+      <inertia ixx="0.00111915" ixy="0.00182916" ixz="0.00019233" iyy="0.06763251" iyz="7.67e-06" izz="0.067559" />
+    </inertial>
+    <visual name="right_arm_link2_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link2.obj" />
+      </geometry>
+      <material name="right_arm_link2_vis_mat">
+        <color rgba="0.22 0.23 0.26 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_link2_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link2.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_link3">
+    <inertial>
+      <origin xyz="0.2014 -0.00418 -0.00141" rpy="0 0 0" />
+      <mass value="0.67" />
+      <inertia ixx="0.00033471" ixy="0.00026891" ixz="0.00013918" iyy="0.03360411" iyz="5.2e-07" izz="0.03356941" />
+    </inertial>
+    <visual name="right_arm_link3_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link3.obj" />
+      </geometry>
+      <material name="right_arm_link3_vis_mat">
+        <color rgba="0.76 0.78 0.81 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_link3_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link3.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_link4">
+    <inertial>
+      <origin xyz="0.059 -0.05831 0.002" rpy="0 0 0" />
+      <mass value="0.39" />
+      <inertia ixx="0.00120173" ixy="0.00138165" ixz="1.187e-05" iyy="0.00209324" iyz="2.17e-06" izz="0.00307814" />
+    </inertial>
+    <visual name="right_arm_link4_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link4.obj" />
+      </geometry>
+      <material name="right_arm_link4_vis_mat">
+        <color rgba="0.22 0.23 0.26 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_link4_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link4.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_link5">
+    <inertial>
+      <origin xyz="5e-05 -0.01282 -0.00429" rpy="0 0 0" />
+      <mass value="0.35" />
+      <inertia ixx="0.0002266" ixy="1.9e-07" ixz="5e-08" iyy="0.0001774" iyz="8.5e-07" izz="0.00019425" />
+    </inertial>
+    <visual name="right_arm_link5_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link5.obj" />
+      </geometry>
+      <material name="right_arm_link5_vis_mat">
+        <color rgba="0.76 0.78 0.81 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_link5_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link5.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_link6">
+    <inertial>
+      <origin xyz="0.001349 0 -0.00345" rpy="0 0 0" />
+      <mass value="0.016554" />
+      <inertia ixx="1.524768e-06" ixy="0" ixz="1.0017157e-07" iyy="1.5172132e-06" iyz="0" izz="2.8454136e-06" />
+    </inertial>
+    <visual name="right_arm_link6_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link6.obj" />
+      </geometry>
+      <material name="right_arm_link6_vis_mat">
+        <color rgba="0.25 0.27 0.3 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_link6_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/link6.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_arm_flange_link">
+    <inertial>
+      <origin xyz="0.001152 0.000782 0.004798" rpy="0 0 0" />
+      <mass value="0.04" />
+      <inertia ixx="9.935389e-06" ixy="0" ixz="0" iyy="1.0508003e-05" iyz="0" izz="1.9652873e-05" />
+    </inertial>
+    <visual name="right_arm_flange_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/flange.obj" />
+      </geometry>
+      <material name="right_arm_flange_vis_mat">
+        <color rgba="0.65 0.67 0.7 1" />
+      </material>
+    </visual>
+    <collision name="right_arm_flange_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/flange.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_gripper_base_link">
+    <inertial>
+      <origin xyz="-0.000184 8.1e-05 0.032144" rpy="0 0 0" />
+      <mass value="0.45" />
+      <inertia ixx="0.00046657304" ixy="0" ixz="0" iyy="0.00020867176" iyz="0" izz="0.00044351763" />
+    </inertial>
+    <visual name="right_gripper_base_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_base.obj" />
+      </geometry>
+      <material name="right_gripper_base_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <visual name="right_wrist_cam_bracket_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/piper_wrist_cam_bracket_v2.obj" />
+      </geometry>
+      <material name="right_wrist_cam_bracket_vis_mat">
+        <color rgba="0.18 0.19 0.21 1" />
+      </material>
+    </visual>
+    <collision name="right_gripper_base_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_base.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_gripper_link1">
+    <inertial>
+      <origin xyz="0.000651 -0.049193 0.009723" rpy="0 0 0" />
+      <mass value="0.025" />
+      <inertia ixx="1.0831334e-05" ixy="3.3210866e-07" ixz="-5.1777696e-08" iyy="5.4394105e-06" iyz="1.7574607e-06" izz="1.4182842e-05" />
+    </inertial>
+    <visual name="right_gripper_link1_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link1.obj" />
+      </geometry>
+      <material name="right_gripper_link1_vis_mat">
+        <color rgba="0.78 0.8 0.82 1" />
+      </material>
+    </visual>
+    <collision name="right_gripper_link1_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link1.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_gripper_link2">
+    <inertial>
+      <origin xyz="0.000651 -0.049193 0.009723" rpy="0 0 0" />
+      <mass value="0.025" />
+      <inertia ixx="1.0831334e-05" ixy="3.3210866e-07" ixz="-5.1777696e-08" iyy="5.4394105e-06" iyz="1.7574607e-06" izz="1.4182842e-05" />
+    </inertial>
+    <visual name="right_gripper_link2_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link2.obj" />
+      </geometry>
+      <material name="right_gripper_link2_vis_mat">
+        <color rgba="0.78 0.8 0.82 1" />
+      </material>
+    </visual>
+    <collision name="right_gripper_link2_col">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/piperx/gripper_link2.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_ee_link" />
+  <link name="right_wrist_camera_front_center_link">
+    <inertial>
+      <origin xyz="-0.0125 0 0" rpy="0 0 0" />
+      <mass value="0.072" />
+      <inertia ixx="5.235e-05" ixy="0" ixz="0" iyy="7.515015e-06" iyz="0" izz="5.2365015e-05" />
+    </inertial>
+    <visual name="right_wrist_camera_visual">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/realsense_d435i.obj" />
+      </geometry>
+      <material name="right_wrist_camera_visual_mat">
+        <color rgba="0.76 0.78 0.8 1" />
+      </material>
+    </visual>
+    <collision name="right_wrist_camera_col">
+      <origin xyz="-0.012525 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.02505 0.09 0.025" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="right_wrist_camera_link" />
+  <link name="right_wrist_camera_depth_frame" />
+  <link name="right_wrist_camera_depth_optical_frame" />
+  <link name="right_wrist_camera_infra1_frame" />
+  <link name="right_wrist_camera_infra1_optical_frame" />
+  <link name="right_wrist_camera_infra2_frame" />
+  <link name="right_wrist_camera_infra2_optical_frame" />
+  <link name="right_wrist_camera_color_frame" />
+  <link name="right_wrist_camera_color_optical_frame" />
+  <link name="right_wrist_camera_accel_frame" />
+  <link name="right_wrist_camera_accel_optical_frame" />
+  <link name="right_wrist_camera_gyro_frame" />
+  <link name="right_wrist_camera_gyro_optical_frame" />
+  <link name="lidar_link">
+    <inertial>
+      <origin xyz="0 0 -0.015" rpy="0 0 0" />
+      <mass value="0.9" />
+      <inertia ixx="0.0015" ixy="0" ixz="0" iyy="0.0015" iyz="0" izz="0.0015" />
+    </inertial>
+    <visual name="helios_lidar_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/helios_lidar.obj" />
+      </geometry>
+      <material name="helios_lidar_vis_mat">
+        <color rgba="0.16 0.17 0.19 1" />
+      </material>
+    </visual>
+    <collision name="helios_lidar_col">
+      <origin xyz="0 0 -0.0135" rpy="0 0 0" />
+      <geometry>
+        <cylinder radius="0.05" length="0.1" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="imu_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.05" />
+      <inertia ixx="1.1992042e-05" ixy="0" ixz="0" iyy="1.1992042e-05" iyz="0" izz="1.8565333e-05" />
+    </inertial>
+    <visual name="ch110_imu_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/ch110_imu.obj" />
+      </geometry>
+      <material name="ch110_imu_vis_mat">
+        <color rgba="0.2 0.28 0.42 1" />
+      </material>
+    </visual>
+  </link>
+  <link name="nav_camera_link">
+    <inertial>
+      <origin xyz="-0.011 0 0" rpy="0 0 0" />
+      <mass value="0.08" />
+      <inertia ixx="4.6506667e-05" ixy="0" ixz="0" iyy="7.0666667e-06" iyz="0" izz="4.5893333e-05" />
+    </inertial>
+    <visual name="orbbec_nav_vis">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/orbbec_nav_camera.obj" />
+      </geometry>
+      <material name="orbbec_nav_vis_mat">
+        <color rgba="0.14 0.15 0.17 1" />
+      </material>
+    </visual>
+    <collision name="orbbec_nav_col">
+      <origin xyz="-0.011 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.022 0.08 0.024" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="nav_camera_depth_frame" />
+  <link name="nav_camera_depth_optical_frame" />
+  <link name="nav_camera_color_frame" />
+  <link name="nav_camera_color_optical_frame" />
+  <link name="scene_camera_front_center_link">
+    <inertial>
+      <origin xyz="-0.0125 0 0" rpy="0 0 0" />
+      <mass value="0.072" />
+      <inertia ixx="5.235e-05" ixy="0" ixz="0" iyy="7.515015e-06" iyz="0" izz="5.2365015e-05" />
+    </inertial>
+    <visual name="scene_camera_visual">
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../mjcf/meshes/sensors/realsense_d435i.obj" />
+      </geometry>
+      <material name="scene_camera_visual_mat">
+        <color rgba="0.76 0.78 0.8 1" />
+      </material>
+    </visual>
+    <collision name="scene_camera_col">
+      <origin xyz="-0.012525 0 0" rpy="0 0 0" />
+      <geometry>
+        <box size="0.02505 0.09 0.025" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="scene_camera_link" />
+  <link name="scene_camera_depth_frame" />
+  <link name="scene_camera_depth_optical_frame" />
+  <link name="scene_camera_infra1_frame" />
+  <link name="scene_camera_infra1_optical_frame" />
+  <link name="scene_camera_infra2_frame" />
+  <link name="scene_camera_infra2_optical_frame" />
+  <link name="scene_camera_color_frame" />
+  <link name="scene_camera_color_optical_frame" />
+  <link name="scene_camera_accel_frame" />
+  <link name="scene_camera_accel_optical_frame" />
+  <link name="scene_camera_gyro_frame" />
+  <link name="scene_camera_gyro_optical_frame" />
+  <joint name="base_footprint_joint" type="fixed">
+    <origin xyz="0 0 0.327" rpy="0 0 0" />
+    <parent link="base_footprint" />
+    <child link="base_link" />
+  </joint>
+  <joint name="fl_steering_joint" type="revolute">
+    <origin xyz="0.246 0.185142 -0.118354" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="fl_steering_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.1" upper="2.1" effort="50" velocity="6.28" />
+    <dynamics damping="2" friction="0.0" />
+  </joint>
+  <joint name="fl_wheel_joint" type="continuous">
+    <origin xyz="0 0 -0.108646" rpy="0 0 0" />
+    <parent link="fl_steering_link" />
+    <child link="fl_wheel_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="100" velocity="15" />
+    <dynamics damping="0.4" friction="0.0" />
+  </joint>
+  <joint name="fr_steering_joint" type="revolute">
+    <origin xyz="0.246 -0.185142 -0.118354" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="fr_steering_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.1" upper="2.1" effort="50" velocity="6.28" />
+    <dynamics damping="2" friction="0.0" />
+  </joint>
+  <joint name="fr_wheel_joint" type="continuous">
+    <origin xyz="0 0 -0.108646" rpy="0 0 0" />
+    <parent link="fr_steering_link" />
+    <child link="fr_wheel_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="100" velocity="15" />
+    <dynamics damping="0.4" friction="0.0" />
+  </joint>
+  <joint name="rl_steering_joint" type="revolute">
+    <origin xyz="-0.248 0.187215 -0.118354" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="rl_steering_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.1" upper="2.1" effort="50" velocity="6.28" />
+    <dynamics damping="2" friction="0.0" />
+  </joint>
+  <joint name="rl_wheel_joint" type="continuous">
+    <origin xyz="0 0 -0.108646" rpy="0 0 0" />
+    <parent link="rl_steering_link" />
+    <child link="rl_wheel_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="100" velocity="15" />
+    <dynamics damping="0.4" friction="0.0" />
+  </joint>
+  <joint name="rr_steering_joint" type="revolute">
+    <origin xyz="-0.248 -0.187214 -0.118354" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="rr_steering_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.1" upper="2.1" effort="50" velocity="6.28" />
+    <dynamics damping="2" friction="0.0" />
+  </joint>
+  <joint name="rr_wheel_joint" type="continuous">
+    <origin xyz="0 0 -0.108646" rpy="0 0 0" />
+    <parent link="rr_steering_link" />
+    <child link="rr_wheel_link" />
+    <axis xyz="0 1 0" />
+    <limit effort="100" velocity="15" />
+    <dynamics damping="0.4" friction="0.0" />
+  </joint>
+  <joint name="left_lift_joint" type="prismatic">
+    <origin xyz="0.06475 0.081 0.156998" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="left_lift_carriage_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="0.69" effort="500" velocity="0.2" />
+    <dynamics damping="25" friction="0.0" />
+  </joint>
+  <joint name="right_lift_joint" type="prismatic">
+    <origin xyz="0.06475 -0.081 0.156998" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="right_lift_carriage_link" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="0.69" effort="500" velocity="0.2" />
+    <dynamics damping="25" friction="0.0" />
+  </joint>
+  <joint name="left_arm_mount_joint" type="fixed">
+    <origin xyz="0.35075 0.12 -0.045" rpy="0 0 0" />
+    <parent link="left_lift_carriage_link" />
+    <child link="left_arm_base_link" />
+  </joint>
+  <joint name="left_arm_joint1" type="revolute">
+    <origin xyz="0 0 0.123" rpy="0 0 3.141593" />
+    <parent link="left_arm_base_link" />
+    <child link="left_arm_link1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.617994" upper="2.617994" effort="100" velocity="5" />
+    <dynamics damping="1.2" friction="0.0" />
+  </joint>
+  <joint name="left_arm_joint2" type="revolute">
+    <origin xyz="0 0 0" rpy="-1.570796 -3.005806 -3.141593" />
+    <parent link="left_arm_link1" />
+    <child link="left_arm_link2" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="3.141593" effort="100" velocity="5" />
+    <dynamics damping="1.2" friction="0.0" />
+  </joint>
+  <joint name="left_arm_joint3" type="revolute">
+    <origin xyz="0.28503 0 0" rpy="0 0 2.83808" />
+    <parent link="left_arm_link2" />
+    <child link="left_arm_link3" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.96706" upper="0" effort="100" velocity="5" />
+    <dynamics damping="1.2" friction="0.0" />
+  </joint>
+  <joint name="left_arm_joint4" type="revolute">
+    <origin xyz="0.27364 0 0" rpy="0 0 0.0806342" />
+    <parent link="left_arm_link3" />
+    <child link="left_arm_link4" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.553343" upper="1.553343" effort="100" velocity="5" />
+    <dynamics damping="0.5" friction="0.0" />
+  </joint>
+  <joint name="left_arm_joint5" type="revolute">
+    <origin xyz="0.07466 0 0" rpy="-1.570796 1.570796 0" />
+    <parent link="left_arm_link4" />
+    <child link="left_arm_link5" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.553343" upper="1.553343" effort="100" velocity="5" />
+    <dynamics damping="0.5" friction="0.0" />
+  </joint>
+  <joint name="left_arm_joint6" type="revolute">
+    <origin xyz="0 -0.035 0" rpy="1.570796 0 0" />
+    <parent link="left_arm_link5" />
+    <child link="left_arm_link6" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.96706" upper="2.96706" effort="100" velocity="5" />
+    <dynamics damping="0.5" friction="0.0" />
+  </joint>
+  <joint name="left_arm_flange_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="left_arm_link6" />
+    <child link="left_arm_flange_link" />
+  </joint>
+  <joint name="left_gripper_base_joint" type="fixed">
+    <origin xyz="0 0 0.0045" rpy="0 0 1.570796" />
+    <parent link="left_arm_flange_link" />
+    <child link="left_gripper_base_link" />
+  </joint>
+  <joint name="left_gripper_joint1" type="prismatic">
+    <origin xyz="0 0 0.138" rpy="1.570796 0 0" />
+    <parent link="left_gripper_base_link" />
+    <child link="left_gripper_link1" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="0.05" effort="20" velocity="1" />
+    <dynamics damping="2" friction="0.0" />
+  </joint>
+  <joint name="left_gripper_joint2" type="prismatic">
+    <origin xyz="0 0 0.138" rpy="1.570796 0 -3.141593" />
+    <parent link="left_gripper_base_link" />
+    <child link="left_gripper_link2" />
+    <axis xyz="0 0 -1" />
+    <limit lower="-0.05" upper="0" effort="20" velocity="1" />
+    <dynamics damping="2" friction="0.0" />
+    <mimic joint="left_gripper_joint1" multiplier="-1" offset="0" />
+  </joint>
+  <joint name="left_ee_joint" type="fixed">
+    <origin xyz="0 0 0.138" rpy="0 0 0" />
+    <parent link="left_gripper_base_link" />
+    <child link="left_ee_link" />
+  </joint>
+  <joint name="left_wrist_camera_front_center_joint" type="fixed">
+    <origin xyz="-0.07358 0.011 0.03867" rpy="-0.00169 -1.22173 -0" />
+    <parent link="left_gripper_base_link" />
+    <child link="left_wrist_camera_front_center_link" />
+  </joint>
+  <joint name="left_wrist_camera_link_joint" type="fixed">
+    <origin xyz="-0.0043 0.0175 0" rpy="0 0 0" />
+    <parent link="left_wrist_camera_front_center_link" />
+    <child link="left_wrist_camera_link" />
+  </joint>
+  <joint name="left_wrist_camera_depth_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="left_wrist_camera_link" />
+    <child link="left_wrist_camera_depth_frame" />
+  </joint>
+  <joint name="left_wrist_camera_depth_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="left_wrist_camera_depth_frame" />
+    <child link="left_wrist_camera_depth_optical_frame" />
+  </joint>
+  <joint name="left_wrist_camera_infra1_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="left_wrist_camera_link" />
+    <child link="left_wrist_camera_infra1_frame" />
+  </joint>
+  <joint name="left_wrist_camera_infra1_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="left_wrist_camera_infra1_frame" />
+    <child link="left_wrist_camera_infra1_optical_frame" />
+  </joint>
+  <joint name="left_wrist_camera_infra2_frame_joint" type="fixed">
+    <origin xyz="0 -0.05 0" rpy="0 0 0" />
+    <parent link="left_wrist_camera_link" />
+    <child link="left_wrist_camera_infra2_frame" />
+  </joint>
+  <joint name="left_wrist_camera_infra2_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="left_wrist_camera_infra2_frame" />
+    <child link="left_wrist_camera_infra2_optical_frame" />
+  </joint>
+  <joint name="left_wrist_camera_color_frame_joint" type="fixed">
+    <origin xyz="0 0.015 0" rpy="0 0 0" />
+    <parent link="left_wrist_camera_link" />
+    <child link="left_wrist_camera_color_frame" />
+  </joint>
+  <joint name="left_wrist_camera_color_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="left_wrist_camera_color_frame" />
+    <child link="left_wrist_camera_color_optical_frame" />
+  </joint>
+  <joint name="left_wrist_camera_accel_frame_joint" type="fixed">
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="0 0 0" />
+    <parent link="left_wrist_camera_link" />
+    <child link="left_wrist_camera_accel_frame" />
+  </joint>
+  <joint name="left_wrist_camera_accel_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="left_wrist_camera_accel_frame" />
+    <child link="left_wrist_camera_accel_optical_frame" />
+  </joint>
+  <joint name="left_wrist_camera_gyro_frame_joint" type="fixed">
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="0 0 0" />
+    <parent link="left_wrist_camera_link" />
+    <child link="left_wrist_camera_gyro_frame" />
+  </joint>
+  <joint name="left_wrist_camera_gyro_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="left_wrist_camera_gyro_frame" />
+    <child link="left_wrist_camera_gyro_optical_frame" />
+  </joint>
+  <joint name="right_arm_mount_joint" type="fixed">
+    <origin xyz="0.35075 -0.12 -0.045" rpy="0 0 0" />
+    <parent link="right_lift_carriage_link" />
+    <child link="right_arm_base_link" />
+  </joint>
+  <joint name="right_arm_joint1" type="revolute">
+    <origin xyz="0 0 0.123" rpy="0 0 3.141593" />
+    <parent link="right_arm_base_link" />
+    <child link="right_arm_link1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.617994" upper="2.617994" effort="100" velocity="5" />
+    <dynamics damping="1.2" friction="0.0" />
+  </joint>
+  <joint name="right_arm_joint2" type="revolute">
+    <origin xyz="0 0 0" rpy="-1.570796 -3.005806 -3.141593" />
+    <parent link="right_arm_link1" />
+    <child link="right_arm_link2" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="3.141593" effort="100" velocity="5" />
+    <dynamics damping="1.2" friction="0.0" />
+  </joint>
+  <joint name="right_arm_joint3" type="revolute">
+    <origin xyz="0.28503 0 0" rpy="0 0 2.83808" />
+    <parent link="right_arm_link2" />
+    <child link="right_arm_link3" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.96706" upper="0" effort="100" velocity="5" />
+    <dynamics damping="1.2" friction="0.0" />
+  </joint>
+  <joint name="right_arm_joint4" type="revolute">
+    <origin xyz="0.27364 0 0" rpy="0 0 0.0806342" />
+    <parent link="right_arm_link3" />
+    <child link="right_arm_link4" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.553343" upper="1.553343" effort="100" velocity="5" />
+    <dynamics damping="0.5" friction="0.0" />
+  </joint>
+  <joint name="right_arm_joint5" type="revolute">
+    <origin xyz="0.07466 0 0" rpy="-1.570796 1.570796 0" />
+    <parent link="right_arm_link4" />
+    <child link="right_arm_link5" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.553343" upper="1.553343" effort="100" velocity="5" />
+    <dynamics damping="0.5" friction="0.0" />
+  </joint>
+  <joint name="right_arm_joint6" type="revolute">
+    <origin xyz="0 -0.035 0" rpy="1.570796 0 0" />
+    <parent link="right_arm_link5" />
+    <child link="right_arm_link6" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.96706" upper="2.96706" effort="100" velocity="5" />
+    <dynamics damping="0.5" friction="0.0" />
+  </joint>
+  <joint name="right_arm_flange_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="right_arm_link6" />
+    <child link="right_arm_flange_link" />
+  </joint>
+  <joint name="right_gripper_base_joint" type="fixed">
+    <origin xyz="0 0 0.0045" rpy="0 0 1.570796" />
+    <parent link="right_arm_flange_link" />
+    <child link="right_gripper_base_link" />
+  </joint>
+  <joint name="right_gripper_joint1" type="prismatic">
+    <origin xyz="0 0 0.138" rpy="1.570796 0 0" />
+    <parent link="right_gripper_base_link" />
+    <child link="right_gripper_link1" />
+    <axis xyz="0 0 1" />
+    <limit lower="0" upper="0.05" effort="20" velocity="1" />
+    <dynamics damping="2" friction="0.0" />
+  </joint>
+  <joint name="right_gripper_joint2" type="prismatic">
+    <origin xyz="0 0 0.138" rpy="1.570796 0 -3.141593" />
+    <parent link="right_gripper_base_link" />
+    <child link="right_gripper_link2" />
+    <axis xyz="0 0 -1" />
+    <limit lower="-0.05" upper="0" effort="20" velocity="1" />
+    <dynamics damping="2" friction="0.0" />
+    <mimic joint="right_gripper_joint1" multiplier="-1" offset="0" />
+  </joint>
+  <joint name="right_ee_joint" type="fixed">
+    <origin xyz="0 0 0.138" rpy="0 0 0" />
+    <parent link="right_gripper_base_link" />
+    <child link="right_ee_link" />
+  </joint>
+  <joint name="right_wrist_camera_front_center_joint" type="fixed">
+    <origin xyz="-0.07358 0.011 0.03867" rpy="-0.00169 -1.22173 -0" />
+    <parent link="right_gripper_base_link" />
+    <child link="right_wrist_camera_front_center_link" />
+  </joint>
+  <joint name="right_wrist_camera_link_joint" type="fixed">
+    <origin xyz="-0.0043 0.0175 0" rpy="0 0 0" />
+    <parent link="right_wrist_camera_front_center_link" />
+    <child link="right_wrist_camera_link" />
+  </joint>
+  <joint name="right_wrist_camera_depth_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="right_wrist_camera_link" />
+    <child link="right_wrist_camera_depth_frame" />
+  </joint>
+  <joint name="right_wrist_camera_depth_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="right_wrist_camera_depth_frame" />
+    <child link="right_wrist_camera_depth_optical_frame" />
+  </joint>
+  <joint name="right_wrist_camera_infra1_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="right_wrist_camera_link" />
+    <child link="right_wrist_camera_infra1_frame" />
+  </joint>
+  <joint name="right_wrist_camera_infra1_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="right_wrist_camera_infra1_frame" />
+    <child link="right_wrist_camera_infra1_optical_frame" />
+  </joint>
+  <joint name="right_wrist_camera_infra2_frame_joint" type="fixed">
+    <origin xyz="0 -0.05 0" rpy="0 0 0" />
+    <parent link="right_wrist_camera_link" />
+    <child link="right_wrist_camera_infra2_frame" />
+  </joint>
+  <joint name="right_wrist_camera_infra2_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="right_wrist_camera_infra2_frame" />
+    <child link="right_wrist_camera_infra2_optical_frame" />
+  </joint>
+  <joint name="right_wrist_camera_color_frame_joint" type="fixed">
+    <origin xyz="0 0.015 0" rpy="0 0 0" />
+    <parent link="right_wrist_camera_link" />
+    <child link="right_wrist_camera_color_frame" />
+  </joint>
+  <joint name="right_wrist_camera_color_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="right_wrist_camera_color_frame" />
+    <child link="right_wrist_camera_color_optical_frame" />
+  </joint>
+  <joint name="right_wrist_camera_accel_frame_joint" type="fixed">
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="0 0 0" />
+    <parent link="right_wrist_camera_link" />
+    <child link="right_wrist_camera_accel_frame" />
+  </joint>
+  <joint name="right_wrist_camera_accel_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="right_wrist_camera_accel_frame" />
+    <child link="right_wrist_camera_accel_optical_frame" />
+  </joint>
+  <joint name="right_wrist_camera_gyro_frame_joint" type="fixed">
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="0 0 0" />
+    <parent link="right_wrist_camera_link" />
+    <child link="right_wrist_camera_gyro_frame" />
+  </joint>
+  <joint name="right_wrist_camera_gyro_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="right_wrist_camera_gyro_frame" />
+    <child link="right_wrist_camera_gyro_optical_frame" />
+  </joint>
+  <joint name="lidar_joint" type="fixed">
+    <origin xyz="0.2985 0 0.4143" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="lidar_link" />
+  </joint>
+  <joint name="imu_joint" type="fixed">
+    <origin xyz="0.33 0 0.02675" rpy="0 0 0" />
+    <parent link="base_link" />
+    <child link="imu_link" />
+  </joint>
+  <joint name="nav_camera_joint" type="fixed">
+    <origin xyz="0.35568 0 0.20761" rpy="0 0.523599 0" />
+    <parent link="base_link" />
+    <child link="nav_camera_link" />
+  </joint>
+  <joint name="nav_camera_depth_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="nav_camera_link" />
+    <child link="nav_camera_depth_frame" />
+  </joint>
+  <joint name="nav_camera_depth_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="nav_camera_depth_frame" />
+    <child link="nav_camera_depth_optical_frame" />
+  </joint>
+  <joint name="nav_camera_color_frame_joint" type="fixed">
+    <origin xyz="0 0.015 0" rpy="0 0 0" />
+    <parent link="nav_camera_link" />
+    <child link="nav_camera_color_frame" />
+  </joint>
+  <joint name="nav_camera_color_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="nav_camera_color_frame" />
+    <child link="nav_camera_color_optical_frame" />
+  </joint>
+  <joint name="scene_camera_front_center_joint" type="fixed">
+    <origin xyz="0.313495 -0.0005 0.565507" rpy="0 0.238268 0" />
+    <parent link="base_link" />
+    <child link="scene_camera_front_center_link" />
+  </joint>
+  <joint name="scene_camera_link_joint" type="fixed">
+    <origin xyz="-0.0043 0.0175 0" rpy="0 0 0" />
+    <parent link="scene_camera_front_center_link" />
+    <child link="scene_camera_link" />
+  </joint>
+  <joint name="scene_camera_depth_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="scene_camera_link" />
+    <child link="scene_camera_depth_frame" />
+  </joint>
+  <joint name="scene_camera_depth_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="scene_camera_depth_frame" />
+    <child link="scene_camera_depth_optical_frame" />
+  </joint>
+  <joint name="scene_camera_infra1_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <parent link="scene_camera_link" />
+    <child link="scene_camera_infra1_frame" />
+  </joint>
+  <joint name="scene_camera_infra1_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="scene_camera_infra1_frame" />
+    <child link="scene_camera_infra1_optical_frame" />
+  </joint>
+  <joint name="scene_camera_infra2_frame_joint" type="fixed">
+    <origin xyz="0 -0.05 0" rpy="0 0 0" />
+    <parent link="scene_camera_link" />
+    <child link="scene_camera_infra2_frame" />
+  </joint>
+  <joint name="scene_camera_infra2_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="scene_camera_infra2_frame" />
+    <child link="scene_camera_infra2_optical_frame" />
+  </joint>
+  <joint name="scene_camera_color_frame_joint" type="fixed">
+    <origin xyz="0 0.015 0" rpy="0 0 0" />
+    <parent link="scene_camera_link" />
+    <child link="scene_camera_color_frame" />
+  </joint>
+  <joint name="scene_camera_color_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="scene_camera_color_frame" />
+    <child link="scene_camera_color_optical_frame" />
+  </joint>
+  <joint name="scene_camera_accel_frame_joint" type="fixed">
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="0 0 0" />
+    <parent link="scene_camera_link" />
+    <child link="scene_camera_accel_frame" />
+  </joint>
+  <joint name="scene_camera_accel_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="scene_camera_accel_frame" />
+    <child link="scene_camera_accel_optical_frame" />
+  </joint>
+  <joint name="scene_camera_gyro_frame_joint" type="fixed">
+    <origin xyz="-0.01174 -0.00552 0.0051" rpy="0 0 0" />
+    <parent link="scene_camera_link" />
+    <child link="scene_camera_gyro_frame" />
+  </joint>
+  <joint name="scene_camera_gyro_optical_frame_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.570796 0 -1.570796" />
+    <parent link="scene_camera_gyro_frame" />
+    <child link="scene_camera_gyro_optical_frame" />
+  </joint>
+  <gazebo reference="left_wrist_camera_color_optical_frame">
+    <sensor name="left_wrist_camera_color" type="camera">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>0.959547</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>20.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="left_wrist_camera_depth_optical_frame">
+    <sensor name="left_wrist_camera_depth" type="depth">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>1.386926</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>L16</format>
+        </image>
+        <clip>
+          <near>0.105</near>
+          <far>10.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="right_wrist_camera_color_optical_frame">
+    <sensor name="right_wrist_camera_color" type="camera">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>0.959547</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>20.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="right_wrist_camera_depth_optical_frame">
+    <sensor name="right_wrist_camera_depth" type="depth">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>1.386926</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>L16</format>
+        </image>
+        <clip>
+          <near>0.105</near>
+          <far>10.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="nav_camera_color_optical_frame">
+    <sensor name="nav_camera_color" type="camera">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>1.117203</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>15.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="nav_camera_depth_optical_frame">
+    <sensor name="nav_camera_depth" type="depth">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>1.381830</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>400</height>
+          <format>L16</format>
+        </image>
+        <clip>
+          <near>0.2</near>
+          <far>3.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="scene_camera_color_optical_frame">
+    <sensor name="scene_camera_color" type="camera">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>0.959547</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>20.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="scene_camera_depth_optical_frame">
+    <sensor name="scene_camera_depth" type="depth">
+      <update_rate>30</update_rate>
+      <camera>
+        <horizontal_fov>1.386926</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>L16</format>
+        </image>
+        <clip>
+          <near>0.105</near>
+          <far>10.0</far>
+        </clip>
+      </camera>
+    </sensor>
+  </gazebo>
+  <gazebo reference="lidar_link">
+    <sensor name="helios_16p_lidar" type="gpu_lidar">
+      <update_rate>10</update_rate>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>1800</samples>
+            <min_angle>-3.141593</min_angle>
+            <max_angle>3.141593</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>16</samples>
+            <min_angle>-0.261799</min_angle>
+            <max_angle>0.261799</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.2</min>
+          <max>150.0</max>
+        </range>
+      </lidar>
+    </sensor>
+  </gazebo>
+  <gazebo reference="imu_link">
+    <sensor name="ch110_imu" type="imu">
+      <update_rate>200</update_rate>
+    </sensor>
+  </gazebo>
+</robot>

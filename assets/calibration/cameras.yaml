@@ -1,0 +1,1652 @@
+metadata:
+  robot: Tsinghua LunarBot (AgileX Ranger Mini 3.0 + Dual DMS135S Lift + Dual PiperX)
+  cad_source: 技术资料/月球车技术资料/月球车-3D模型/月球车-从端/月球车-从端装配体.SLDASM
+  conventions:
+    ros_body: +X forward, +Y left, +Z up (REP-103)
+    ros_optical: +X right, +Y down, +Z forward
+    sim_camera_mujoco_usd: +X right, +Y up, -Z forward
+    extrinsics_source: CAD-exact from SolidWorks assembly
+    intrinsics_source: Official nominal datasheet (replace with per-SN factory EEPROM
+      after hardware bring-up)
+    cad_left_right_note: CAD files 机械臂支架-右-1 / 机械臂装配体-2 are at +Y_ros (robot LEFT);
+      机械臂支架-左-1 / 机械臂装配体-3 are at -Y_ros (robot RIGHT).
+cameras:
+  scene:
+    model: Intel RealSense D435i
+    serial_number: '263422073395'
+    mount_note: Mounted upright (0 deg roll) on 1640 aluminum pillar via 相机底座V2, pitched
+      down 13.652 deg. (SolidWorks CAD placed D435i inverted 180 deg on symmetric
+      rear M3 holes y=+/-22.5mm, z=0; corrected to physical upright per hardware inspection.)
+    physical_mount_roll_deg: 0.0
+    pitch_down_deg: 13.6518
+    intrinsics: &id001
+      color_640x480:
+        width: 640
+        height: 480
+        fx: 615.0
+        fy: 615.0
+        cx: 320.0
+        cy: 240.0
+        K:
+        - - 615.0
+          - 0.0
+          - 320.0
+        - - 0.0
+          - 615.0
+          - 240.0
+        - - 0.0
+          - 0.0
+          - 1.0
+        distortion_model: plumb_bob
+        D:
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        hfov_deg: 54.978
+        vfov_deg: 42.636
+        note: Nominal OV2740 4:3 crop from 1920x1080 sensor; replace with rs-enumerate-devices
+          -c per-SN factory EEPROM
+      color_1280x720:
+        width: 1280
+        height: 720
+        fx: 922.5
+        fy: 922.5
+        cx: 640.0
+        cy: 360.0
+        K:
+        - - 922.5
+          - 0.0
+          - 640.0
+        - - 0.0
+          - 922.5
+          - 360.0
+        - - 0.0
+          - 0.0
+          - 1.0
+        distortion_model: plumb_bob
+        D:
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        hfov_deg: 69.503
+        vfov_deg: 42.636
+        note: Nominal OV2740 16:9 HD mode (69.4 x 42.6 deg); replace with per-SN EEPROM
+          calibration
+      depth_640x480:
+        width: 640
+        height: 480
+        fx: 385.0
+        fy: 385.0
+        cx: 320.0
+        cy: 240.0
+        K:
+        - - 385.0
+          - 0.0
+          - 320.0
+        - - 0.0
+          - 385.0
+          - 240.0
+        - - 0.0
+          - 0.0
+          - 1.0
+        distortion_model: plumb_bob
+        D:
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        hfov_deg: 79.465
+        vfov_deg: 63.877
+        depth_range_m:
+        - 0.105
+        - 10.0
+        baseline_m: 0.05
+        note: Nominal OV9282 stereo IR wide module; when align_depth_to_color is enabled,
+          aligned depth uses color intrinsics
+      depth_1280x720:
+        width: 1280
+        height: 720
+        fx: 645.0
+        fy: 645.0
+        cx: 640.0
+        cy: 360.0
+        K:
+        - - 645.0
+          - 0.0
+          - 640.0
+        - - 0.0
+          - 645.0
+          - 360.0
+        - - 0.0
+          - 0.0
+          - 1.0
+        distortion_model: plumb_bob
+        D:
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        hfov_deg: 89.554
+        vfov_deg: 58.335
+        depth_range_m:
+        - 0.28
+        - 10.0
+        baseline_m: 0.05
+        note: Nominal OV9282 HD stereo IR mode
+      sensor_physical_mm:
+        color_640x480_width: 2.7
+        depth_640x480_width: 3.84
+      imu:
+        model: Bosch BMI055 (6-axis)
+        offset_from_camera_link_m:
+        - -0.01174
+        - -0.00552
+        - 0.0051
+        accel_rate_hz: 250
+        gyro_rate_hz: 400
+    extrinsics:
+      front_center_in_base_link:
+        parent_frame: base_link
+        child_frame: scene_camera_front_center_link
+        xyz_m:
+        - 0.313495
+        - -0.0005
+        - 0.565507
+        rpy_rad:
+        - 0.0
+        - 0.238268
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 13.6518
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - 0.118852
+        - 0.0
+        - 0.992912
+        T_4x4:
+        - - 0.971748
+          - 0.0
+          - 0.23602
+          - 0.313495
+        - - 0.0
+          - 1.0
+          - 0.0
+          - -0.0005
+        - - -0.23602
+          - 0.0
+          - 0.971748
+          - 0.565507
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      front_center_in_base_footprint:
+        parent_frame: base_footprint
+        child_frame: scene_camera_front_center_link
+        xyz_m:
+        - 0.313495
+        - -0.0005
+        - 0.892507
+        rpy_rad:
+        - 0.0
+        - 0.238268
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 13.6518
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - 0.118852
+        - 0.0
+        - 0.992912
+        T_4x4:
+        - - 0.971748
+          - 0.0
+          - 0.23602
+          - 0.313495
+        - - 0.0
+          - 1.0
+          - 0.0
+          - -0.0005
+        - - -0.23602
+          - 0.0
+          - 0.971748
+          - 0.892507
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      camera_link_in_base_link:
+        parent_frame: base_link
+        child_frame: scene_camera_link
+        xyz_m:
+        - 0.309316
+        - 0.017
+        - 0.566522
+        rpy_rad:
+        - 0.0
+        - 0.238268
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 13.6518
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - 0.118852
+        - 0.0
+        - 0.992912
+        T_4x4:
+        - - 0.971748
+          - 0.0
+          - 0.23602
+          - 0.309316
+        - - 0.0
+          - 1.0
+          - 0.0
+          - 0.017
+        - - -0.23602
+          - 0.0
+          - 0.971748
+          - 0.566522
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_base_link:
+        parent_frame: base_link
+        child_frame: scene_camera_color_optical_frame
+        xyz_m:
+        - 0.309316
+        - 0.032
+        - 0.566522
+        rpy_rad:
+        - -1.809064
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -103.6517
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.555882
+        - -0.555882
+        - 0.43703
+        - -0.43703
+        T_4x4:
+        - - 0.0
+          - -0.23602
+          - 0.971748
+          - 0.309316
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.032
+        - - -0.0
+          - -0.971748
+          - -0.23602
+          - 0.566522
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_base_link:
+        parent_frame: base_link
+        child_frame: scene_camera_depth_optical_frame
+        xyz_m:
+        - 0.309316
+        - 0.017
+        - 0.566522
+        rpy_rad:
+        - -1.809064
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -103.6517
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.555882
+        - -0.555882
+        - 0.43703
+        - -0.43703
+        T_4x4:
+        - - 0.0
+          - -0.23602
+          - 0.971748
+          - 0.309316
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.017
+        - - -0.0
+          - -0.971748
+          - -0.23602
+          - 0.566522
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_base_footprint:
+        parent_frame: base_footprint
+        child_frame: scene_camera_color_optical_frame
+        xyz_m:
+        - 0.309316
+        - 0.032
+        - 0.893522
+        rpy_rad:
+        - -1.809064
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -103.6517
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.555882
+        - -0.555882
+        - 0.43703
+        - -0.43703
+        T_4x4:
+        - - 0.0
+          - -0.23602
+          - 0.971748
+          - 0.309316
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.032
+        - - -0.0
+          - -0.971748
+          - -0.23602
+          - 0.893522
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_base_footprint:
+        parent_frame: base_footprint
+        child_frame: scene_camera_depth_optical_frame
+        xyz_m:
+        - 0.309316
+        - 0.017
+        - 0.893522
+        rpy_rad:
+        - -1.809064
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -103.6517
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.555882
+        - -0.555882
+        - 0.43703
+        - -0.43703
+        T_4x4:
+        - - 0.0
+          - -0.23602
+          - 0.971748
+          - 0.309316
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.017
+        - - -0.0
+          - -0.971748
+          - -0.23602
+          - 0.893522
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      imu_accel_in_base_link:
+        parent_frame: base_link
+        child_frame: scene_camera_accel_frame
+        xyz_m:
+        - 0.299112
+        - 0.01148
+        - 0.574249
+        rpy_rad:
+        - 0.0
+        - 0.238268
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 13.6518
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - 0.118852
+        - 0.0
+        - 0.992912
+        T_4x4:
+        - - 0.971748
+          - 0.0
+          - 0.23602
+          - 0.299112
+        - - 0.0
+          - 1.0
+          - 0.0
+          - 0.01148
+        - - -0.23602
+          - 0.0
+          - 0.971748
+          - 0.574249
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      infra2_in_depth_frame:
+        parent_frame: scene_camera_depth_frame
+        child_frame: scene_camera_infra2_frame
+        xyz_m:
+        - -0.0
+        - -0.05
+        - 0.0
+        rpy_rad:
+        - 0.0
+        - 0.0
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 0.0
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - -0.0
+        - 0.0
+        - 1.0
+        T_4x4:
+        - - 1.0
+          - 0.0
+          - -0.0
+          - -0.0
+        - - 0.0
+          - 1.0
+          - 0.0
+          - -0.05
+        - - -0.0
+          - 0.0
+          - 1.0
+          - 0.0
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_in_depth_frame:
+        parent_frame: scene_camera_depth_frame
+        child_frame: scene_camera_color_frame
+        xyz_m:
+        - -0.0
+        - 0.015
+        - 0.0
+        rpy_rad:
+        - 0.0
+        - 0.0
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 0.0
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - -0.0
+        - 0.0
+        - 1.0
+        T_4x4:
+        - - 1.0
+          - 0.0
+          - -0.0
+          - -0.0
+        - - 0.0
+          - 1.0
+          - 0.0
+          - 0.015
+        - - -0.0
+          - 0.0
+          - 1.0
+          - 0.0
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+  left_wrist:
+    model: Intel RealSense D435i
+    serial_number: '261722071977'
+    mount_note: Mounted upright on left AGX 100mm gripper base via piper末端相机支架V2,
+      pitched 20.000 deg inward toward fingertip TCP.
+    physical_mount_roll_deg: 0.0
+    inward_tilt_deg: 20.0
+    intrinsics: *id001
+    extrinsics:
+      front_center_in_gripper_base:
+        parent_frame: left_gripper_base_link
+        child_frame: left_wrist_camera_front_center_link
+        xyz_m:
+        - -0.07358
+        - 0.011
+        - 0.03867
+        rpy_rad:
+        - -0.00169
+        - -1.22173
+        - -0.0
+        rpy_deg:
+        - -0.0968
+        - -70.0
+        - -0.0
+        quat_xyzw:
+        - -0.000692
+        - -0.573576
+        - -0.000485
+        - 0.819152
+        T_4x4:
+        - - 0.342021
+          - 0.001588
+          - -0.939691
+          - -0.07358
+        - - 0.0
+          - 0.999999
+          - 0.00169
+          - 0.011
+        - - 0.939692
+          - -0.000578
+          - 0.34202
+          - 0.03867
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      camera_link_in_gripper_base:
+        parent_frame: left_gripper_base_link
+        child_frame: left_wrist_camera_link
+        xyz_m:
+        - -0.075023
+        - 0.0285
+        - 0.034619
+        rpy_rad:
+        - -0.00169
+        - -1.22173
+        - -0.0
+        rpy_deg:
+        - -0.0968
+        - -70.0
+        - -0.0
+        quat_xyzw:
+        - -0.000692
+        - -0.573576
+        - -0.000485
+        - 0.819152
+        T_4x4:
+        - - 0.342021
+          - 0.001588
+          - -0.939691
+          - -0.075023
+        - - 0.0
+          - 0.999999
+          - 0.00169
+          - 0.0285
+        - - 0.939692
+          - -0.000578
+          - 0.34202
+          - 0.034619
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_gripper_base:
+        parent_frame: left_gripper_base_link
+        child_frame: left_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.074999
+        - 0.0435
+        - 0.034611
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0435
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.034611
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_gripper_base:
+        parent_frame: left_gripper_base_link
+        child_frame: left_wrist_camera_depth_optical_frame
+        xyz_m:
+        - -0.075023
+        - 0.0285
+        - 0.034619
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.075023
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0285
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.034619
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_flange:
+        parent_frame: left_arm_flange_link
+        child_frame: left_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.0435
+        - -0.074999
+        - 0.039111
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -0.001588
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -0.091
+        quat_xyzw:
+        - -0.173648
+        - -0.000147
+        - -0.000832
+        - 0.984807
+        T_4x4:
+        - - 0.999999
+          - 0.00169
+          - -0.0
+          - -0.0435
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.039111
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_link6:
+        parent_frame: left_arm_link6
+        child_frame: left_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.0435
+        - -0.074999
+        - 0.039111
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -0.001588
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -0.091
+        quat_xyzw:
+        - -0.173648
+        - -0.000147
+        - -0.000832
+        - 0.984807
+        T_4x4:
+        - - 0.999999
+          - 0.00169
+          - -0.0
+          - -0.0435
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.039111
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_ee_link:
+        parent_frame: left_ee_link
+        child_frame: left_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.074999
+        - 0.0435
+        - -0.103389
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0435
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - -0.103389
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_ee_link:
+        parent_frame: left_ee_link
+        child_frame: left_wrist_camera_depth_optical_frame
+        xyz_m:
+        - -0.075023
+        - 0.0285
+        - -0.103381
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.075023
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0285
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - -0.103381
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      imu_accel_in_gripper_base:
+        parent_frame: left_gripper_base_link
+        child_frame: left_wrist_camera_accel_frame
+        xyz_m:
+        - -0.083839
+        - 0.022989
+        - 0.025335
+        rpy_rad:
+        - -0.00169
+        - -1.22173
+        - -0.0
+        rpy_deg:
+        - -0.0968
+        - -70.0
+        - -0.0
+        quat_xyzw:
+        - -0.000692
+        - -0.573576
+        - -0.000485
+        - 0.819152
+        T_4x4:
+        - - 0.342021
+          - 0.001588
+          - -0.939691
+          - -0.083839
+        - - 0.0
+          - 0.999999
+          - 0.00169
+          - 0.022989
+        - - 0.939692
+          - -0.000578
+          - 0.34202
+          - 0.025335
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+  right_wrist:
+    model: Intel RealSense D435i
+    serial_number: '263422076564'
+    mount_note: Mounted upright on right AGX 100mm gripper base via piper末端相机支架V2,
+      pitched 20.000 deg inward toward fingertip TCP.
+    physical_mount_roll_deg: 0.0
+    inward_tilt_deg: 20.0
+    intrinsics: *id001
+    extrinsics:
+      front_center_in_gripper_base:
+        parent_frame: right_gripper_base_link
+        child_frame: right_wrist_camera_front_center_link
+        xyz_m:
+        - -0.07358
+        - 0.011
+        - 0.03867
+        rpy_rad:
+        - -0.00169
+        - -1.22173
+        - -0.0
+        rpy_deg:
+        - -0.0968
+        - -70.0
+        - -0.0
+        quat_xyzw:
+        - -0.000692
+        - -0.573576
+        - -0.000485
+        - 0.819152
+        T_4x4:
+        - - 0.342021
+          - 0.001588
+          - -0.939691
+          - -0.07358
+        - - 0.0
+          - 0.999999
+          - 0.00169
+          - 0.011
+        - - 0.939692
+          - -0.000578
+          - 0.34202
+          - 0.03867
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      camera_link_in_gripper_base:
+        parent_frame: right_gripper_base_link
+        child_frame: right_wrist_camera_link
+        xyz_m:
+        - -0.075023
+        - 0.0285
+        - 0.034619
+        rpy_rad:
+        - -0.00169
+        - -1.22173
+        - -0.0
+        rpy_deg:
+        - -0.0968
+        - -70.0
+        - -0.0
+        quat_xyzw:
+        - -0.000692
+        - -0.573576
+        - -0.000485
+        - 0.819152
+        T_4x4:
+        - - 0.342021
+          - 0.001588
+          - -0.939691
+          - -0.075023
+        - - 0.0
+          - 0.999999
+          - 0.00169
+          - 0.0285
+        - - 0.939692
+          - -0.000578
+          - 0.34202
+          - 0.034619
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_gripper_base:
+        parent_frame: right_gripper_base_link
+        child_frame: right_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.074999
+        - 0.0435
+        - 0.034611
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0435
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.034611
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_gripper_base:
+        parent_frame: right_gripper_base_link
+        child_frame: right_wrist_camera_depth_optical_frame
+        xyz_m:
+        - -0.075023
+        - 0.0285
+        - 0.034619
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.075023
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0285
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.034619
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_flange:
+        parent_frame: right_arm_flange_link
+        child_frame: right_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.0435
+        - -0.074999
+        - 0.039111
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -0.001588
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -0.091
+        quat_xyzw:
+        - -0.173648
+        - -0.000147
+        - -0.000832
+        - 0.984807
+        T_4x4:
+        - - 0.999999
+          - 0.00169
+          - -0.0
+          - -0.0435
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.039111
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_link6:
+        parent_frame: right_arm_link6
+        child_frame: right_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.0435
+        - -0.074999
+        - 0.039111
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -0.001588
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -0.091
+        quat_xyzw:
+        - -0.173648
+        - -0.000147
+        - -0.000832
+        - 0.984807
+        T_4x4:
+        - - 0.999999
+          - 0.00169
+          - -0.0
+          - -0.0435
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - 0.039111
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_ee_link:
+        parent_frame: right_ee_link
+        child_frame: right_wrist_camera_color_optical_frame
+        xyz_m:
+        - -0.074999
+        - 0.0435
+        - -0.103389
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.074999
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0435
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - -0.103389
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_ee_link:
+        parent_frame: right_ee_link
+        child_frame: right_wrist_camera_depth_optical_frame
+        xyz_m:
+        - -0.075023
+        - 0.0285
+        - -0.103381
+        rpy_rad:
+        - -0.349066
+        - -0.000578
+        - -1.572384
+        rpy_deg:
+        - -20.0
+        - -0.0331
+        - -90.091
+        quat_xyzw:
+        - 0.122892
+        - -0.122684
+        - 0.696952
+        - -0.695776
+        T_4x4:
+        - - -0.001588
+          - 0.939691
+          - 0.342021
+          - -0.075023
+        - - -0.999999
+          - -0.00169
+          - 0.0
+          - 0.0285
+        - - 0.000578
+          - -0.34202
+          - 0.939692
+          - -0.103381
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      imu_accel_in_gripper_base:
+        parent_frame: right_gripper_base_link
+        child_frame: right_wrist_camera_accel_frame
+        xyz_m:
+        - -0.083839
+        - 0.022989
+        - 0.025335
+        rpy_rad:
+        - -0.00169
+        - -1.22173
+        - -0.0
+        rpy_deg:
+        - -0.0968
+        - -70.0
+        - -0.0
+        quat_xyzw:
+        - -0.000692
+        - -0.573576
+        - -0.000485
+        - 0.819152
+        T_4x4:
+        - - 0.342021
+          - 0.001588
+          - -0.939691
+          - -0.083839
+        - - 0.0
+          - 0.999999
+          - 0.00169
+          - 0.022989
+        - - 0.939692
+          - -0.000578
+          - 0.34202
+          - 0.025335
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+  nav_orbbec:
+    model: Orbbec (CAD 奥比中光.sldprt, 80.4 x 23.9 x 22.1 mm Dabai/Astra-Mini class)
+    mount_note: Mounted upright on front navigation bracket, pitched down 30.000 deg.
+    physical_mount_roll_deg: 0.0
+    pitch_down_deg: 30.0
+    intrinsics:
+      color_640x480:
+        width: 640
+        height: 480
+        fx: 512.0
+        fy: 515.0
+        cx: 320.0
+        cy: 240.0
+        K:
+        - - 512.0
+          - 0.0
+          - 320.0
+        - - 0.0
+          - 515.0
+          - 240.0
+        - - 0.0
+          - 0.0
+          - 1.0
+        distortion_model: plumb_bob
+        D:
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        hfov_deg: 64.011
+        vfov_deg: 49.973
+        note: Nominal Orbbec Dabai/Astra-Mini-class 4:3 RGB (64 x 50 deg); confirm
+          exact SKU & read from Orbbec SDK
+      depth_640x400:
+        width: 640
+        height: 400
+        fx: 387.0
+        fy: 333.0
+        cx: 320.0
+        cy: 200.0
+        K:
+        - - 387.0
+          - 0.0
+          - 320.0
+        - - 0.0
+          - 333.0
+          - 200.0
+        - - 0.0
+          - 0.0
+          - 1.0
+        distortion_model: plumb_bob
+        D:
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        - 0.0
+        hfov_deg: 79.173
+        vfov_deg: 61.978
+        depth_range_m:
+        - 0.2
+        - 3.0
+        note: Nominal Orbbec Dabai-class depth (79 x 62 deg)
+      sensor_physical_mm:
+        color_640x480_width: 3.2
+        depth_640x400_width: 3.84
+    extrinsics:
+      camera_link_in_base_link:
+        parent_frame: base_link
+        child_frame: nav_camera_link
+        xyz_m:
+        - 0.35568
+        - 0.0
+        - 0.20761
+        rpy_rad:
+        - 0.0
+        - 0.523599
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 30.0
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - 0.258819
+        - 0.0
+        - 0.965926
+        T_4x4:
+        - - 0.866025
+          - 0.0
+          - 0.5
+          - 0.35568
+        - - 0.0
+          - 1.0
+          - 0.0
+          - 0.0
+        - - -0.5
+          - 0.0
+          - 0.866025
+          - 0.20761
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      camera_link_in_base_footprint:
+        parent_frame: base_footprint
+        child_frame: nav_camera_link
+        xyz_m:
+        - 0.35568
+        - 0.0
+        - 0.53461
+        rpy_rad:
+        - 0.0
+        - 0.523599
+        - 0.0
+        rpy_deg:
+        - 0.0
+        - 30.0
+        - 0.0
+        quat_xyzw:
+        - 0.0
+        - 0.258819
+        - 0.0
+        - 0.965926
+        T_4x4:
+        - - 0.866025
+          - 0.0
+          - 0.5
+          - 0.35568
+        - - 0.0
+          - 1.0
+          - 0.0
+          - 0.0
+        - - -0.5
+          - 0.0
+          - 0.866025
+          - 0.53461
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_base_link:
+        parent_frame: base_link
+        child_frame: nav_camera_color_optical_frame
+        xyz_m:
+        - 0.35568
+        - 0.015
+        - 0.20761
+        rpy_rad:
+        - -2.094395
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -120.0
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.612372
+        - -0.612372
+        - 0.353553
+        - -0.353553
+        T_4x4:
+        - - 0.0
+          - -0.5
+          - 0.866025
+          - 0.35568
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.015
+        - - -0.0
+          - -0.866025
+          - -0.5
+          - 0.20761
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      depth_optical_in_base_link:
+        parent_frame: base_link
+        child_frame: nav_camera_depth_optical_frame
+        xyz_m:
+        - 0.35568
+        - 0.0
+        - 0.20761
+        rpy_rad:
+        - -2.094395
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -120.0
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.612372
+        - -0.612372
+        - 0.353553
+        - -0.353553
+        T_4x4:
+        - - 0.0
+          - -0.5
+          - 0.866025
+          - 0.35568
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.0
+        - - -0.0
+          - -0.866025
+          - -0.5
+          - 0.20761
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+      color_optical_in_base_footprint:
+        parent_frame: base_footprint
+        child_frame: nav_camera_color_optical_frame
+        xyz_m:
+        - 0.35568
+        - 0.015
+        - 0.53461
+        rpy_rad:
+        - -2.094395
+        - 0.0
+        - -1.570796
+        rpy_deg:
+        - -120.0
+        - 0.0
+        - -90.0
+        quat_xyzw:
+        - 0.612372
+        - -0.612372
+        - 0.353553
+        - -0.353553
+        T_4x4:
+        - - 0.0
+          - -0.5
+          - 0.866025
+          - 0.35568
+        - - -1.0
+          - 0.0
+          - 0.0
+          - 0.015
+        - - -0.0
+          - -0.866025
+          - -0.5
+          - 0.53461
+        - - 0.0
+          - 0.0
+          - 0.0
+          - 1.0
+lidar:
+  model: RoboSense Helios 16P
+  channels: 16
+  hfov_deg: 360.0
+  vfov_deg:
+  - -15.0
+  - 15.0
+  vertical_resolution_deg: 2.0
+  horizontal_resolution_deg: 0.2
+  rate_hz: 10
+  range_m:
+  - 0.2
+  - 150.0
+  accuracy_m: 0.02
+  optical_center_above_base_m: 0.0635
+  extrinsics:
+    in_base_link:
+      parent_frame: base_link
+      child_frame: lidar_link
+      xyz_m:
+      - 0.2985
+      - 0.0
+      - 0.4143
+      rpy_rad:
+      - 0.0
+      - 0.0
+      - 0.0
+      rpy_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+      quat_xyzw:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      T_4x4:
+      - - 1.0
+        - 0.0
+        - 0.0
+        - 0.2985
+      - - 0.0
+        - 1.0
+        - 0.0
+        - 0.0
+      - - 0.0
+        - 0.0
+        - 1.0
+        - 0.4143
+      - - 0.0
+        - 0.0
+        - 0.0
+        - 1.0
+    in_base_footprint:
+      parent_frame: base_footprint
+      child_frame: lidar_link
+      xyz_m:
+      - 0.2985
+      - 0.0
+      - 0.7413
+      rpy_rad:
+      - 0.0
+      - 0.0
+      - 0.0
+      rpy_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+      quat_xyzw:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      T_4x4:
+      - - 1.0
+        - 0.0
+        - 0.0
+        - 0.2985
+      - - 0.0
+        - 1.0
+        - 0.0
+        - 0.0
+      - - 0.0
+        - 0.0
+        - 1.0
+        - 0.7413
+      - - 0.0
+        - 0.0
+        - 0.0
+        - 1.0
+imu:
+  model: HiPNUC CH110 (6-axis MEMS IMU)
+  operational_rate_hz: 200
+  max_rate_hz: 500
+  dimensions_m:
+  - 0.0472
+  - 0.0472
+  - 0.0255
+  extrinsics:
+    enu_in_base_link:
+      parent_frame: base_link
+      child_frame: imu_link
+      xyz_m:
+      - 0.33
+      - 0.0
+      - 0.02675
+      rpy_rad:
+      - 0.0
+      - 0.0
+      - 0.0
+      rpy_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+      quat_xyzw:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      T_4x4:
+      - - 1.0
+        - 0.0
+        - 0.0
+        - 0.33
+      - - 0.0
+        - 1.0
+        - 0.0
+        - 0.0
+      - - 0.0
+        - 0.0
+        - 1.0
+        - 0.02675
+      - - 0.0
+        - 0.0
+        - 0.0
+        - 1.0
+    enu_in_base_footprint:
+      parent_frame: base_footprint
+      child_frame: imu_link
+      xyz_m:
+      - 0.33
+      - 0.0
+      - 0.35375
+      rpy_rad:
+      - 0.0
+      - 0.0
+      - 0.0
+      rpy_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+      quat_xyzw:
+      - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+      T_4x4:
+      - - 1.0
+        - 0.0
+        - 0.0
+        - 0.33
+      - - 0.0
+        - 1.0
+        - 0.0
+        - 0.0
+      - - 0.0
+        - 0.0
+        - 1.0
+        - 0.35375
+      - - 0.0
+        - 0.0
+        - 0.0
+        - 1.0
+    cad_raw_housing_matrix_in_base_link:
+    - - 0.0
+      - 1.0
+      - 0.0
+      - 0.33
+    - - 1.0
+      - -0.0
+      - -0.0
+      - 0.0
+    - - -0.0
+      - -0.0
+      - -1.0
+      - 0.0155
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+    note: Confirm PCB silkscreen axis arrow on physical unit before sensor fusion
+      bring-up.

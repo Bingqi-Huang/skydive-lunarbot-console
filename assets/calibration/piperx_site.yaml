@@ -1,0 +1,399 @@
+arm_model: AgileX PiperX (6-DoF) + AGX 100mm Parallel Gripper
+source_urdf: https://github.com/agilexrobotics/agx_arm_urdf
+source_mdh: https://github.com/agilexrobotics/pyAgxArm
+mdh:
+  model: piper_x
+  dof: 6
+  source_repo: https://github.com/agilexrobotics/pyAgxArm
+  urdf_repo: https://github.com/agilexrobotics/agx_arm_urdf
+  joint_names:
+  - joint1
+  - joint2
+  - joint3
+  - joint4
+  - joint5
+  - joint6
+  mdh_table:
+    joint1:
+      d: 0.123
+      a: 0.0
+      alpha: 0.0
+      theta_offset: 3.141592653589793
+    joint2:
+      d: 0.0
+      a: 0.0
+      alpha: 1.5707963267948966
+      theta_offset: 0.13578661580515886
+    joint3:
+      d: 0.0
+      a: 0.28502999999999995
+      alpha: 0.0
+      theta_offset: 2.8380798966679794
+    joint4:
+      d: 0.0
+      a: 0.27364
+      alpha: 0.0
+      theta_offset: 0.08063421144213803
+    joint5:
+      d: 0.0
+      a: 0.07465999999999999
+      alpha: -1.5707963267948966
+      theta_offset: 1.5707963267948966
+    joint6:
+      d: 0.03526
+      a: 0.0
+      alpha: 1.5707963267948966
+      theta_offset: 0.0
+  joint_limits_rad:
+    joint1:
+    - -2.617994
+    - 2.617994
+    joint2:
+    - 0.0
+    - 3.141593
+    joint3:
+    - -2.96706
+    - 0.0
+    joint4:
+    - -1.553344
+    - 1.553344
+    joint5:
+    - -1.553344
+    - 1.553344
+    joint6:
+    - -2.96706
+    - 2.96706
+  joint_limits_deg:
+    joint1:
+    - -150.0
+    - 150.0
+    joint2:
+    - 0.0
+    - 180.0
+    joint3:
+    - -170.0
+    - 0.0
+    joint4:
+    - -89.0
+    - 89.0
+    joint5:
+    - -89.0
+    - 89.0
+    joint6:
+    - -170.0
+    - 170.0
+  torque_coeff:
+    k:
+    - 1.18125
+    - 1.65375
+    - 1.18125
+    - 0.9576
+    - 0.9576
+    - 0.9576
+    b:
+    - 4.0
+    - 2.5
+    - 4.0
+    - 1.2
+    - 0.8
+    - 1.0
+    c:
+    - 1.0
+    - 1.0
+    - 1.0
+    - 1.0723
+    - 1.016565
+    - 0.813252
+  gripper:
+    total_stroke_m: 0.1
+    per_finger_stroke_m: 0.05
+    flange_to_gripper_base_xyz_m:
+    - 0.0
+    - 0.0
+    - 0.0045
+    flange_to_gripper_base_rpy_rad:
+    - 0.0
+    - 0.0
+    - 1.5707963
+    gripper_base_to_tcp_xyz_m:
+    - 0.0
+    - 0.0
+    - 0.138
+lift:
+  model: Dual DMS135S Ballscrew Linear Columns (RS-232 IDS850PRO)
+  stroke_min_m: 0.0
+  stroke_max_m: 0.69
+  cad_snapshot_state: top_of_stroke (q = 0.690 m)
+  alignment_note: Robot-left arm bracket (CAD 机械臂支架-右-1) was shifted -3.000 mm in
+    Z to match the flush carriage top datum of robot-right bracket (CAD 机械臂支架-左-1).
+  left_joint_origin_in_base_link_m:
+  - 0.06475
+  - 0.081
+  - 0.156998
+  right_joint_origin_in_base_link_m:
+  - 0.06475
+  - -0.081
+  - 0.156998
+arm_mounts:
+  left_arm_base_at_q_lift_0_in_base_link:
+    parent_frame: base_link
+    child_frame: left_arm_base_link
+    xyz_m:
+    - 0.4155
+    - 0.201
+    - 0.111998
+    rpy_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    rpy_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    quat_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    T_4x4:
+    - - 1.0
+      - 0.0
+      - 0.0
+      - 0.4155
+    - - 0.0
+      - 1.0
+      - 0.0
+      - 0.201
+    - - 0.0
+      - 0.0
+      - 1.0
+      - 0.111998
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+  left_arm_base_at_q_lift_0_in_base_footprint:
+    parent_frame: base_footprint
+    child_frame: left_arm_base_link
+    xyz_m:
+    - 0.4155
+    - 0.201
+    - 0.438998
+    rpy_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    rpy_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    quat_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    T_4x4:
+    - - 1.0
+      - 0.0
+      - 0.0
+      - 0.4155
+    - - 0.0
+      - 1.0
+      - 0.0
+      - 0.201
+    - - 0.0
+      - 0.0
+      - 1.0
+      - 0.438998
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+  left_arm_base_at_q_lift_0p69_in_base_link:
+    parent_frame: base_link
+    child_frame: left_arm_base_link
+    xyz_m:
+    - 0.4155
+    - 0.201
+    - 0.801998
+    rpy_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    rpy_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    quat_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    T_4x4:
+    - - 1.0
+      - 0.0
+      - 0.0
+      - 0.4155
+    - - 0.0
+      - 1.0
+      - 0.0
+      - 0.201
+    - - 0.0
+      - 0.0
+      - 1.0
+      - 0.801998
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+  right_arm_base_at_q_lift_0_in_base_link:
+    parent_frame: base_link
+    child_frame: right_arm_base_link
+    xyz_m:
+    - 0.4155
+    - -0.201
+    - 0.111998
+    rpy_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    rpy_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    quat_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    T_4x4:
+    - - 1.0
+      - 0.0
+      - 0.0
+      - 0.4155
+    - - 0.0
+      - 1.0
+      - 0.0
+      - -0.201
+    - - 0.0
+      - 0.0
+      - 1.0
+      - 0.111998
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+  right_arm_base_at_q_lift_0_in_base_footprint:
+    parent_frame: base_footprint
+    child_frame: right_arm_base_link
+    xyz_m:
+    - 0.4155
+    - -0.201
+    - 0.438998
+    rpy_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    rpy_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    quat_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    T_4x4:
+    - - 1.0
+      - 0.0
+      - 0.0
+      - 0.4155
+    - - 0.0
+      - 1.0
+      - 0.0
+      - -0.201
+    - - 0.0
+      - 0.0
+      - 1.0
+      - 0.438998
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+  right_arm_base_at_q_lift_0p69_in_base_link:
+    parent_frame: base_link
+    child_frame: right_arm_base_link
+    xyz_m:
+    - 0.4155
+    - -0.201
+    - 0.801998
+    rpy_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    rpy_deg:
+    - 0.0
+    - 0.0
+    - 0.0
+    quat_xyzw:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    T_4x4:
+    - - 1.0
+      - 0.0
+      - 0.0
+      - 0.4155
+    - - 0.0
+      - 1.0
+      - 0.0
+      - -0.201
+    - - 0.0
+      - 0.0
+      - 1.0
+      - 0.801998
+    - - 0.0
+      - 0.0
+      - 0.0
+      - 1.0
+gripper:
+  max_opening_m: 0.1
+  per_finger_travel_m: 0.05
+  tcp_offset_from_gripper_base_m:
+  - 0.0
+  - 0.0
+  - 0.138
+site_defaults:
+  z_floor_m: 0.05
+  note: Calibrate physical table height z_floor_m on site before autonomous manipulation.
+  presets:
+    zero_joints_rad:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    home_joints_rad:
+    - 0.0
+    - 1.05
+    - -1.05
+    - 0.9
+    - 0.0
+    - 0.0
+    stow_joints_rad:
+    - 0.0
+    - 0.25
+    - -0.35
+    - 0.15
+    - 0.0
+    - 0.0
+    top_down_joints_rad:
+    - 0.0
+    - 1.35
+    - -1.35
+    - 1.5
+    - 0.0
+    - 0.0
+    home_lift_m: 0.3

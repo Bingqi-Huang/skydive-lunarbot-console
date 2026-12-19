@@ -1,0 +1,74 @@
+# Official AgileX PiperX Modified Denavit-Hartenberg (MDH) parameters
+# Source: https://github.com/agilexrobotics/pyAgxArm (pyAgxArm/api/constants.py)
+# Convention: ^{i-1}T_i = R_x(alpha_i) * T_x(a_i) * R_z(q_i + theta_offset_i) * T_z(d_i)
+# Units: meters (m) and radians (rad)
+
+model: piper_x
+dof: 6
+source_repo: https://github.com/agilexrobotics/pyAgxArm
+urdf_repo: https://github.com/agilexrobotics/agx_arm_urdf
+
+joint_names: [joint1, joint2, joint3, joint4, joint5, joint6]
+
+# Order per joint: d [m], a [m], alpha [rad], theta_offset [rad]
+mdh_table:
+  joint1:
+    d: 0.123
+    a: 0.0
+    alpha: 0.0
+    theta_offset: 3.141592653589793
+  joint2:
+    d: 0.0
+    a: 0.0
+    alpha: 1.5707963267948966
+    theta_offset: 0.13578661580515886
+  joint3:
+    d: 0.0
+    a: 0.28502999999999995
+    alpha: 0.0
+    theta_offset: 2.8380798966679794
+  joint4:
+    d: 0.0
+    a: 0.27364
+    alpha: 0.0
+    theta_offset: 0.08063421144213803
+  joint5:
+    d: 0.0
+    a: 0.07465999999999999
+    alpha: -1.5707963267948966
+    theta_offset: 1.5707963267948966
+  joint6:
+    d: 0.03526
+    a: 0.0
+    alpha: 1.5707963267948966
+    theta_offset: 0.0
+
+joint_limits_rad:
+  joint1: [-2.617994, 2.617994]
+  joint2: [0.0, 3.141593]
+  joint3: [-2.967060, 0.0]
+  joint4: [-1.553344, 1.553344]
+  joint5: [-1.553344, 1.553344]
+  joint6: [-2.967060, 2.967060]
+
+joint_limits_deg:
+  joint1: [-150.0, 150.0]
+  joint2: [0.0, 180.0]
+  joint3: [-170.0, 0.0]
+  joint4: [-89.0, 89.0]
+  joint5: [-89.0, 89.0]
+  joint6: [-170.0, 170.0]
+
+# Torque coefficients: torque = current * k * b * c
+torque_coeff:
+  k: [1.18125, 1.65375, 1.18125, 0.9576, 0.9576, 0.9576]
+  b: [4.0, 2.5, 4.0, 1.2, 0.8, 1.0]
+  c: [1.0, 1.0, 1.0, 1.0723, 1.016565, 0.813252]
+
+# AGX 100mm parallel gripper (from agx_arm_urdf/agx_gripper)
+gripper:
+  total_stroke_m: 0.100
+  per_finger_stroke_m: 0.050
+  flange_to_gripper_base_xyz_m: [0.0, 0.0, 0.0045]
+  flange_to_gripper_base_rpy_rad: [0.0, 0.0, 1.5707963]
+  gripper_base_to_tcp_xyz_m: [0.0, 0.0, 0.138]

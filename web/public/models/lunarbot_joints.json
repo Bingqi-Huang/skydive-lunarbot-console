@@ -1,0 +1,316 @@
+{
+  "joints": {
+    "fl_wheel_joint": {
+      "nodeName": "joint_fl_wheel_joint",
+      "linkName": "fl_wheel_link",
+      "type": "continuous",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "lower": -1000.0,
+      "upper": 1000.0
+    },
+    "fl_steering_joint": {
+      "nodeName": "joint_fl_steering_joint",
+      "linkName": "fl_steering_link",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.1,
+      "upper": 2.1
+    },
+    "fr_wheel_joint": {
+      "nodeName": "joint_fr_wheel_joint",
+      "linkName": "fr_wheel_link",
+      "type": "continuous",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "lower": -1000.0,
+      "upper": 1000.0
+    },
+    "fr_steering_joint": {
+      "nodeName": "joint_fr_steering_joint",
+      "linkName": "fr_steering_link",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.1,
+      "upper": 2.1
+    },
+    "rl_wheel_joint": {
+      "nodeName": "joint_rl_wheel_joint",
+      "linkName": "rl_wheel_link",
+      "type": "continuous",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "lower": -1000.0,
+      "upper": 1000.0
+    },
+    "rl_steering_joint": {
+      "nodeName": "joint_rl_steering_joint",
+      "linkName": "rl_steering_link",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.1,
+      "upper": 2.1
+    },
+    "rr_wheel_joint": {
+      "nodeName": "joint_rr_wheel_joint",
+      "linkName": "rr_wheel_link",
+      "type": "continuous",
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "lower": -1000.0,
+      "upper": 1000.0
+    },
+    "rr_steering_joint": {
+      "nodeName": "joint_rr_steering_joint",
+      "linkName": "rr_steering_link",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.1,
+      "upper": 2.1
+    },
+    "left_gripper_joint1": {
+      "nodeName": "joint_left_gripper_joint1",
+      "linkName": "left_gripper_link1",
+      "type": "prismatic",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": 0.0,
+      "upper": 0.05
+    },
+    "left_gripper_joint2": {
+      "nodeName": "joint_left_gripper_joint2",
+      "linkName": "left_gripper_link2",
+      "type": "prismatic",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "lower": -0.05,
+      "upper": 0.0
+    },
+    "left_arm_joint6": {
+      "nodeName": "joint_left_arm_joint6",
+      "linkName": "left_arm_link6",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.9670597,
+      "upper": 2.9670597
+    },
+    "left_arm_joint5": {
+      "nodeName": "joint_left_arm_joint5",
+      "linkName": "left_arm_link5",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -1.553343,
+      "upper": 1.553343
+    },
+    "left_arm_joint4": {
+      "nodeName": "joint_left_arm_joint4",
+      "linkName": "left_arm_link4",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -1.553343,
+      "upper": 1.553343
+    },
+    "left_arm_joint3": {
+      "nodeName": "joint_left_arm_joint3",
+      "linkName": "left_arm_link3",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.9670597,
+      "upper": 0.0
+    },
+    "left_arm_joint2": {
+      "nodeName": "joint_left_arm_joint2",
+      "linkName": "left_arm_link2",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": 0.0,
+      "upper": 3.1415926
+    },
+    "left_arm_joint1": {
+      "nodeName": "joint_left_arm_joint1",
+      "linkName": "left_arm_link1",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.6179938,
+      "upper": 2.6179938
+    },
+    "left_lift_joint": {
+      "nodeName": "joint_left_lift_joint",
+      "linkName": "left_lift_carriage_link",
+      "type": "prismatic",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": 0.0,
+      "upper": 0.69
+    },
+    "right_gripper_joint1": {
+      "nodeName": "joint_right_gripper_joint1",
+      "linkName": "right_gripper_link1",
+      "type": "prismatic",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": 0.0,
+      "upper": 0.05
+    },
+    "right_gripper_joint2": {
+      "nodeName": "joint_right_gripper_joint2",
+      "linkName": "right_gripper_link2",
+      "type": "prismatic",
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "lower": -0.05,
+      "upper": 0.0
+    },
+    "right_arm_joint6": {
+      "nodeName": "joint_right_arm_joint6",
+      "linkName": "right_arm_link6",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.9670597,
+      "upper": 2.9670597
+    },
+    "right_arm_joint5": {
+      "nodeName": "joint_right_arm_joint5",
+      "linkName": "right_arm_link5",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -1.553343,
+      "upper": 1.553343
+    },
+    "right_arm_joint4": {
+      "nodeName": "joint_right_arm_joint4",
+      "linkName": "right_arm_link4",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -1.553343,
+      "upper": 1.553343
+    },
+    "right_arm_joint3": {
+      "nodeName": "joint_right_arm_joint3",
+      "linkName": "right_arm_link3",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.9670597,
+      "upper": 0.0
+    },
+    "right_arm_joint2": {
+      "nodeName": "joint_right_arm_joint2",
+      "linkName": "right_arm_link2",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": 0.0,
+      "upper": 3.1415926
+    },
+    "right_arm_joint1": {
+      "nodeName": "joint_right_arm_joint1",
+      "linkName": "right_arm_link1",
+      "type": "revolute",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -2.6179938,
+      "upper": 2.6179938
+    },
+    "right_lift_joint": {
+      "nodeName": "joint_right_lift_joint",
+      "linkName": "right_lift_carriage_link",
+      "type": "prismatic",
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": 0.0,
+      "upper": 0.69
+    }
+  }
+}

@@ -1,0 +1,550 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mujoco model="lunarbot_full">
+  <compiler angle="radian" meshdir="meshes" texturedir="textures" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic">
+    <flag warmstart="enable"/>
+  </option>
+  <visual>
+    <global offwidth="1280" offheight="960" azimuth="140" elevation="-20"/>
+    <headlight ambient="0.45 0.45 0.48" diffuse="0.65 0.65 0.65" specular="0.25 0.25 0.25"/>
+    <quality shadowsize="4096"/>
+  </visual>
+  <default>
+    <default class="visual">
+      <geom type="mesh" contype="0" conaffinity="0" group="2" density="0"/>
+    </default>
+    <default class="collision">
+      <geom contype="1" conaffinity="1" group="3" rgba="0.8 0.3 0.3 0.25" friction="1.1 0.005 0.0001" solimp="0.95 0.99 0.001" solref="0.01 1"/>
+    </default>
+    <default class="wheel_col">
+      <geom contype="1" conaffinity="1" group="3" rgba="0.2 0.2 0.2 0.2" friction="1.4 0.01 0.001" condim="4" solimp="0.95 0.99 0.001" solref="0.008 1"/>
+    </default>
+  </default>
+  <asset>
+    <texture name="tex_panel_left_lower" type="2d" file="panel_left_lower.png"/>
+    <material name="mat_panel_left_lower" texture="tex_panel_left_lower" specular="0.2" shininess="0.35"/>
+    <texture name="tex_panel_right_lower" type="2d" file="panel_right_lower.png"/>
+    <material name="mat_panel_right_lower" texture="tex_panel_right_lower" specular="0.2" shininess="0.35"/>
+    <texture name="tex_panel_upper_tsinghua" type="2d" file="panel_upper_tsinghua.png"/>
+    <material name="mat_panel_upper_tsinghua" texture="tex_panel_upper_tsinghua" specular="0.2" shininess="0.35"/>
+    <mesh name="m_chassis_ranger_chassis_obj" file="chassis/ranger_chassis.obj"/>
+    <mesh name="m_chassis_base_plate_obj" file="chassis/base_plate.obj"/>
+    <mesh name="m_chassis_torso_shell_obj" file="chassis/torso_shell.obj"/>
+    <mesh name="m_chassis_nav_tower_obj" file="chassis/nav_tower.obj"/>
+    <mesh name="m_chassis_lift_structure_obj" file="chassis/lift_structure.obj"/>
+    <mesh name="m_chassis_electronics_obj" file="chassis/electronics.obj"/>
+    <mesh name="m_chassis_camera_pillar_obj" file="chassis/camera_pillar.obj"/>
+    <mesh name="m_panels_panel_left_upper_obj" file="panels/panel_left_upper.obj"/>
+    <mesh name="m_panels_panel_left_lower_obj" file="panels/panel_left_lower.obj"/>
+    <mesh name="m_panels_panel_right_upper_obj" file="panels/panel_right_upper.obj"/>
+    <mesh name="m_panels_panel_right_lower_obj" file="panels/panel_right_lower.obj"/>
+    <mesh name="m_wheels_fl_steering_obj" file="wheels/fl_steering.obj"/>
+    <mesh name="m_wheels_fl_wheel_obj" file="wheels/fl_wheel.obj"/>
+    <mesh name="m_wheels_fr_steering_obj" file="wheels/fr_steering.obj"/>
+    <mesh name="m_wheels_fr_wheel_obj" file="wheels/fr_wheel.obj"/>
+    <mesh name="m_wheels_rl_steering_obj" file="wheels/rl_steering.obj"/>
+    <mesh name="m_wheels_rl_wheel_obj" file="wheels/rl_wheel.obj"/>
+    <mesh name="m_wheels_rr_steering_obj" file="wheels/rr_steering.obj"/>
+    <mesh name="m_wheels_rr_wheel_obj" file="wheels/rr_wheel.obj"/>
+    <mesh name="m_lift_left_lift_carriage_obj" file="lift/left_lift_carriage.obj"/>
+    <mesh name="m_lift_right_lift_carriage_obj" file="lift/right_lift_carriage.obj"/>
+    <mesh name="m_piperx_base_link_obj" file="piperx/base_link.obj"/>
+    <mesh name="m_piperx_link1_obj" file="piperx/link1.obj"/>
+    <mesh name="m_piperx_link2_obj" file="piperx/link2.obj"/>
+    <mesh name="m_piperx_link3_obj" file="piperx/link3.obj"/>
+    <mesh name="m_piperx_link4_obj" file="piperx/link4.obj"/>
+    <mesh name="m_piperx_link5_obj" file="piperx/link5.obj"/>
+    <mesh name="m_piperx_link6_obj" file="piperx/link6.obj"/>
+    <mesh name="m_piperx_flange_obj" file="piperx/flange.obj"/>
+    <mesh name="m_piperx_gripper_base_obj" file="piperx/gripper_base.obj"/>
+    <mesh name="m_sensors_piper_wrist_cam_bracket_v2_obj" file="sensors/piper_wrist_cam_bracket_v2.obj"/>
+    <mesh name="m_piperx_gripper_link1_obj" file="piperx/gripper_link1.obj"/>
+    <mesh name="m_piperx_gripper_link2_obj" file="piperx/gripper_link2.obj"/>
+    <mesh name="m_sensors_realsense_d435i_obj" file="sensors/realsense_d435i.obj"/>
+    <mesh name="m_sensors_helios_lidar_obj" file="sensors/helios_lidar.obj"/>
+    <mesh name="m_sensors_ch110_imu_obj" file="sensors/ch110_imu.obj"/>
+    <mesh name="m_sensors_orbbec_nav_camera_obj" file="sensors/orbbec_nav_camera.obj"/>
+  </asset>
+  <worldbody>
+    <body name="base_footprint" pos="0 0 0">
+      <freejoint name="base_freejoint"/>
+      <body name="base_link" pos="0 0 0.327" quat="1 0 0 0">
+        <inertial pos="0.01 0 0.06" mass="77.6" diaginertia="3.792053 4.968987 5.527707" quat="0 0 0.7071068 0.7071068"/>
+        <geom name="ranger_chassis_vis" class="visual" mesh="m_chassis_ranger_chassis_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.23 0.26 1"/>
+        <geom name="base_plate_vis" class="visual" mesh="m_chassis_base_plate_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+        <geom name="torso_shell_vis" class="visual" mesh="m_chassis_torso_shell_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.9 0.91 0.93 1"/>
+        <geom name="nav_tower_vis" class="visual" mesh="m_chassis_nav_tower_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.2 0.22 0.25 1"/>
+        <geom name="lift_structure_vis" class="visual" mesh="m_chassis_lift_structure_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.68 0.7 0.74 1"/>
+        <geom name="electronics_vis" class="visual" mesh="m_chassis_electronics_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.19 0.21 0.24 1"/>
+        <geom name="camera_pillar_vis" class="visual" mesh="m_chassis_camera_pillar_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.72 0.74 0.77 1"/>
+        <geom name="panel_left_upper_vis" class="visual" mesh="m_panels_panel_left_upper_obj" pos="0 0 0" quat="1 0 0 0" material="mat_panel_upper_tsinghua"/>
+        <geom name="panel_left_lower_vis" class="visual" mesh="m_panels_panel_left_lower_obj" pos="0 0 0" quat="1 0 0 0" material="mat_panel_left_lower"/>
+        <geom name="panel_right_upper_vis" class="visual" mesh="m_panels_panel_right_upper_obj" pos="0 0 0" quat="1 0 0 0" material="mat_panel_upper_tsinghua"/>
+        <geom name="panel_right_lower_vis" class="visual" mesh="m_panels_panel_right_lower_obj" pos="0 0 0" quat="1 0 0 0" material="mat_panel_right_lower"/>
+        <geom name="chassis_box_col" class="collision" pos="0 0 -0.072" quat="1 0 0 0" type="box" size="0.36 0.25 0.0825"/>
+        <geom name="torso_box_col" class="collision" pos="-0.162 0 0.325" quat="1 0 0 0" type="box" size="0.2275 0.25 0.314"/>
+        <geom name="nav_tower_col" class="collision" pos="0.298 0 0.181" quat="1 0 0 0" type="box" size="0.0625 0.075 0.17"/>
+        <geom name="lift_tower_col" class="collision" pos="0.025 0 0.461" quat="1 0 0 0" type="box" size="0.0775 0.16 0.45"/>
+        <geom name="camera_pillar_col" class="collision" pos="0.232 0 0.386" quat="1 0 0 0" type="box" size="0.015 0.0225 0.3225"/>
+        <body name="fl_steering_link" pos="0.246 0.185142 -0.118354" quat="1 0 0 0">
+          <joint name="fl_steering_joint" axis="0 0 1" damping="2" armature="0.05" type="hinge" range="-2.1 2.1"/>
+          <inertial pos="0 0 -0.06" mass="1" diaginertia="0.001366667 0.002166667 0.002466667" quat="0.7071068 0 0.7071068 0"/>
+          <geom name="fl_steering_vis" class="visual" mesh="m_wheels_fl_steering_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.24 0.25 0.28 1"/>
+          <geom name="fl_steer_col" class="collision" pos="0 0 -0.03" quat="1 0 0 0" type="cylinder" size="0.035 0.04"/>
+          <body name="fl_wheel_link" pos="0 0 -0.108646" quat="1 0 0 0">
+            <joint name="fl_wheel_joint" axis="0 1 0" damping="0.4" armature="0.02" type="hinge" limited="false"/>
+            <inertial pos="0 0 0" mass="4" diaginertia="0.01213333 0.01213333 0.02" quat="0 0 0.7071068 0.7071068"/>
+            <geom name="fl_wheel_vis" class="visual" mesh="m_wheels_fl_wheel_obj" pos="0 0 0.000304" quat="1 0 0 0" rgba="0.14 0.14 0.15 1"/>
+            <geom name="fl_wheel_col" class="wheel_col" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.1 0.04"/>
+          </body>
+        </body>
+        <body name="fr_steering_link" pos="0.246 -0.185142 -0.118354" quat="1 0 0 0">
+          <joint name="fr_steering_joint" axis="0 0 1" damping="2" armature="0.05" type="hinge" range="-2.1 2.1"/>
+          <inertial pos="0 0 -0.06" mass="1" diaginertia="0.001366667 0.002166667 0.002466667" quat="0.7071068 0 0.7071068 0"/>
+          <geom name="fr_steering_vis" class="visual" mesh="m_wheels_fr_steering_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.24 0.25 0.28 1"/>
+          <geom name="fr_steer_col" class="collision" pos="0 0 -0.03" quat="1 0 0 0" type="cylinder" size="0.035 0.04"/>
+          <body name="fr_wheel_link" pos="0 0 -0.108646" quat="1 0 0 0">
+            <joint name="fr_wheel_joint" axis="0 1 0" damping="0.4" armature="0.02" type="hinge" limited="false"/>
+            <inertial pos="0 0 0" mass="4" diaginertia="0.01213333 0.01213333 0.02" quat="0 0 0.7071068 0.7071068"/>
+            <geom name="fr_wheel_vis" class="visual" mesh="m_wheels_fr_wheel_obj" pos="0 0 0.000304" quat="1 0 0 0" rgba="0.14 0.14 0.15 1"/>
+            <geom name="fr_wheel_col" class="wheel_col" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.1 0.04"/>
+          </body>
+        </body>
+        <body name="rl_steering_link" pos="-0.248 0.187215 -0.118354" quat="1 0 0 0">
+          <joint name="rl_steering_joint" axis="0 0 1" damping="2" armature="0.05" type="hinge" range="-2.1 2.1"/>
+          <inertial pos="0 0 -0.06" mass="1" diaginertia="0.001366667 0.002166667 0.002466667" quat="0.7071068 0 0.7071068 0"/>
+          <geom name="rl_steering_vis" class="visual" mesh="m_wheels_rl_steering_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.24 0.25 0.28 1"/>
+          <geom name="rl_steer_col" class="collision" pos="0 0 -0.03" quat="1 0 0 0" type="cylinder" size="0.035 0.04"/>
+          <body name="rl_wheel_link" pos="0 0 -0.108646" quat="1 0 0 0">
+            <joint name="rl_wheel_joint" axis="0 1 0" damping="0.4" armature="0.02" type="hinge" limited="false"/>
+            <inertial pos="0 0 0" mass="4" diaginertia="0.01213333 0.01213333 0.02" quat="0 0 0.7071068 0.7071068"/>
+            <geom name="rl_wheel_vis" class="visual" mesh="m_wheels_rl_wheel_obj" pos="0 0 -4.4e-05" quat="1 0 0 0" rgba="0.14 0.14 0.15 1"/>
+            <geom name="rl_wheel_col" class="wheel_col" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.1 0.04"/>
+          </body>
+        </body>
+        <body name="rr_steering_link" pos="-0.248 -0.187214 -0.118354" quat="1 0 0 0">
+          <joint name="rr_steering_joint" axis="0 0 1" damping="2" armature="0.05" type="hinge" range="-2.1 2.1"/>
+          <inertial pos="0 0 -0.06" mass="1" diaginertia="0.001366667 0.002166667 0.002466667" quat="0.7071068 0 0.7071068 0"/>
+          <geom name="rr_steering_vis" class="visual" mesh="m_wheels_rr_steering_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.24 0.25 0.28 1"/>
+          <geom name="rr_steer_col" class="collision" pos="0 0 -0.03" quat="1 0 0 0" type="cylinder" size="0.035 0.04"/>
+          <body name="rr_wheel_link" pos="0 0 -0.108646" quat="1 0 0 0">
+            <joint name="rr_wheel_joint" axis="0 1 0" damping="0.4" armature="0.02" type="hinge" limited="false"/>
+            <inertial pos="0 0 0" mass="4" diaginertia="0.01213333 0.01213333 0.02" quat="0 0 0.7071068 0.7071068"/>
+            <geom name="rr_wheel_vis" class="visual" mesh="m_wheels_rr_wheel_obj" pos="0 0 -4.4e-05" quat="1 0 0 0" rgba="0.14 0.14 0.15 1"/>
+            <geom name="rr_wheel_col" class="wheel_col" pos="0 0 0" quat="0.707107 0.707107 0 0" type="cylinder" size="0.1 0.04"/>
+          </body>
+        </body>
+        <body name="left_lift_carriage_link" pos="0.06475 0.081 0.156998" quat="1 0 0 0">
+          <joint name="left_lift_joint" axis="0 0 1" damping="25" armature="0.5" type="slide" range="0 0.69"/>
+          <inertial pos="0.18 0.06 -0.01" mass="1.35" diaginertia="0.00657 0.019125 0.023445" quat="1 0 0 0"/>
+          <geom name="left_lift_carriage_vis" class="visual" mesh="m_lift_left_lift_carriage_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.24 0.27 1"/>
+          <geom name="left_carriage_pad_col" class="collision" pos="0.18 0.12 -0.049" quat="1 0 0 0" type="box" size="0.18 0.05 0.006"/>
+          <geom name="left_carriage_slide_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="box" size="0.03 0.0675 0.045"/>
+          <body name="left_arm_base_link" pos="0.35075 0.12 -0.045" quat="1 0 0 0">
+            <inertial pos="-0.004736 2.6e-05 0.041452" mass="1.02" diaginertia="0.0008793938 0.002691172 0.002826124" quat="0.476584 0.4739772 0.525074 -0.5220254"/>
+            <geom name="left_arm_base_vis" class="visual" mesh="m_piperx_base_link_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+            <geom name="left_arm_base_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_base_link_obj"/>
+            <body name="left_arm_link1" pos="0 0 0.123" quat="0 0 0 1">
+              <joint name="left_arm_joint1" axis="0 0 1" damping="1.2" armature="0.05" type="hinge" range="-2.617994 2.617994"/>
+              <inertial pos="0.00053 -0.00039 -0.00315" mass="0.71" diaginertia="0.0004083598 0.0004575198 0.0005012004" quat="-0.4868595 -0.5138556 0.5554258 0.4363742"/>
+              <geom name="left_arm_link1_vis" class="visual" mesh="m_piperx_link1_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.81 1"/>
+              <geom name="left_arm_link1_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link1_obj"/>
+              <body name="left_arm_link2" pos="0 0 0" quat="-0.705478 -0.705478 0.047971 -0.047971">
+                <joint name="left_arm_joint2" axis="0 0 1" damping="1.2" armature="0.05" type="hinge" range="0 3.141593"/>
+                <inertial pos="0.21856 -0.00859 0.00227" mass="1.16" diaginertia="0.00106833 0.06755821 0.06768412" quat="0.7427093 -0.6694716 0.01026935 -0.009235616"/>
+                <geom name="left_arm_link2_vis" class="visual" mesh="m_piperx_link2_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.23 0.26 1"/>
+                <geom name="left_arm_link2_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link2_obj"/>
+                <body name="left_arm_link3" pos="0.28503 0 0" quat="0.151175 0 0 0.988507">
+                  <joint name="left_arm_joint3" axis="0 0 1" damping="1.2" armature="0.05" type="hinge" range="-2.96706 0"/>
+                  <inertial pos="0.2014 -0.00418 -0.00141" mass="0.67" diaginertia="0.0003319539 0.03356992 0.03360636" quat="0.7229038 -0.6909337 0.004305511 -0.001474669"/>
+                  <geom name="left_arm_link3_vis" class="visual" mesh="m_piperx_link3_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.81 1"/>
+                  <geom name="left_arm_link3_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link3_obj"/>
+                  <body name="left_arm_link4" pos="0.27364 0 0" quat="0.999187 0 0 0.040306">
+                    <joint name="left_arm_joint4" axis="0 0 1" damping="0.5" armature="0.02" type="hinge" range="-1.553343 1.553343"/>
+                    <inertial pos="0.059 -0.05831 0.002" mass="0.39" diaginertia="0.0001956848 0.003075013 0.003102412" quat="0.7783446 -0.5462451 0.1790385 -0.2524703"/>
+                    <geom name="left_arm_link4_vis" class="visual" mesh="m_piperx_link4_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.23 0.26 1"/>
+                    <geom name="left_arm_link4_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link4_obj"/>
+                    <body name="left_arm_link5" pos="0.07466 0 0" quat="0.5 -0.5 0.5 0.5">
+                      <joint name="left_arm_joint5" axis="0 0 1" damping="0.5" armature="0.02" type="hinge" range="-1.553343 1.553343"/>
+                      <inertial pos="5e-05 -0.01282 -0.00429" mass="0.35" diaginertia="0.0001773565 0.0001942927 0.0002266008" quat="0.5129298 0.488676 -0.5118786 -0.4858797"/>
+                      <geom name="left_arm_link5_vis" class="visual" mesh="m_piperx_link5_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.81 1"/>
+                      <geom name="left_arm_link5_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link5_obj"/>
+                      <body name="left_arm_link6" pos="0 -0.035 0" quat="0.707107 0.707107 0 0">
+                        <joint name="left_arm_joint6" axis="0 0 1" damping="0.5" armature="0.02" type="hinge" range="-2.96706 2.96706"/>
+                        <inertial pos="0.001349 0 -0.00345" mass="0.016554" diaginertia="1.517213e-06 1.517213e-06 2.852968e-06" quat="0.02660798 0.706606 -0.706606 -0.02660798"/>
+                        <geom name="left_arm_link6_vis" class="visual" mesh="m_piperx_link6_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.25 0.27 0.3 1"/>
+                        <geom name="left_arm_link6_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link6_obj"/>
+                        <body name="left_arm_flange_link" pos="0 0 0" quat="1 0 0 0">
+                          <inertial pos="0.001152 0.000782 0.004798" mass="0.04" diaginertia="9.935389e-06 1.0508e-05 1.965287e-05" quat="1 0 0 0"/>
+                          <geom name="left_arm_flange_vis" class="visual" mesh="m_piperx_flange_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.65 0.67 0.7 1"/>
+                          <geom name="left_arm_flange_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_flange_obj"/>
+                          <body name="left_gripper_base_link" pos="0 0 0.0045" quat="0.707107 0 0 0.707107">
+                            <inertial pos="-0.000184 8.1e-05 0.032144" mass="0.45" diaginertia="0.0002086718 0.0004435176 0.000466573" quat="0.5 0.5 0.5 0.5"/>
+                            <geom name="left_gripper_base_vis" class="visual" mesh="m_piperx_gripper_base_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+                            <geom name="left_wrist_cam_bracket_vis" class="visual" mesh="m_sensors_piper_wrist_cam_bracket_v2_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+                            <geom name="left_gripper_base_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_gripper_base_obj"/>
+                            <body name="left_gripper_link1" pos="0 0 0.138" quat="0.707107 0.707107 0 0">
+                              <joint name="left_gripper_joint1" axis="0 0 1" damping="2" armature="0.02" type="slide" range="0 0.05"/>
+                              <inertial pos="0.000651 -0.049193 0.009723" mass="0.025" diaginertia="5.079762e-06 1.085091e-05 1.452291e-05" quat="0.7239948 -0.07058639 -0.06430624 -0.6831646"/>
+                              <geom name="left_gripper_link1_vis" class="visual" mesh="m_piperx_gripper_link1_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.78 0.8 0.82 1"/>
+                              <geom name="left_gripper_link1_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_gripper_link1_obj"/>
+                            </body>
+                            <body name="left_gripper_link2" pos="0 0 0.138" quat="0 0 -0.707107 -0.707107">
+                              <joint name="left_gripper_joint2" axis="0 0 -1" damping="2" armature="0.02" type="slide" range="-0.05 0"/>
+                              <inertial pos="0.000651 -0.049193 0.009723" mass="0.025" diaginertia="5.079762e-06 1.085091e-05 1.452291e-05" quat="0.7239948 -0.07058639 -0.06430624 -0.6831646"/>
+                              <geom name="left_gripper_link2_vis" class="visual" mesh="m_piperx_gripper_link2_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.78 0.8 0.82 1"/>
+                              <geom name="left_gripper_link2_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_gripper_link2_obj"/>
+                            </body>
+                            <body name="left_ee_link" pos="0 0 0.138" quat="1 0 0 0">
+                              <site name="left_ee_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+                            </body>
+                            <body name="left_wrist_camera_front_center_link" pos="-0.07358 0.011 0.03867" quat="0.819152 -0.000692 -0.573576 -0.000485">
+                              <inertial pos="-0.0125 0 0" mass="0.072" diaginertia="7.515015e-06 5.235e-05 5.236501e-05" quat="-0.7071068 0 0 0.7071068"/>
+                              <geom name="left_wrist_camera_visual" class="visual" mesh="m_sensors_realsense_d435i_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.8 1"/>
+                              <geom name="left_wrist_camera_col" class="collision" pos="-0.012525 0 0" quat="1 0 0 0" type="box" size="0.012525 0.045 0.0125"/>
+                              <camera name="left_wrist_camera_color" pos="-0.0043 0.0325 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.0027 0.002025" focal="0.0025945313 0.0025945313" principalpixel="0 0"/>
+                              <camera name="left_wrist_camera_depth" pos="-0.0043 0.0175 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.00384 0.00288" focal="0.00231 0.00231" principalpixel="0 0"/>
+                              <body name="left_wrist_camera_link" pos="-0.0043 0.0175 0" quat="1 0 0 0">
+                                <body name="left_wrist_camera_depth_frame" pos="0 0 0" quat="1 0 0 0">
+                                  <body name="left_wrist_camera_depth_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="left_wrist_camera_infra1_frame" pos="0 0 0" quat="1 0 0 0">
+                                  <body name="left_wrist_camera_infra1_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="left_wrist_camera_infra2_frame" pos="0 -0.05 0" quat="1 0 0 0">
+                                  <body name="left_wrist_camera_infra2_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="left_wrist_camera_color_frame" pos="0 0.015 0" quat="1 0 0 0">
+                                  <body name="left_wrist_camera_color_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="left_wrist_camera_accel_frame" pos="-0.01174 -0.00552 0.0051" quat="1 0 0 0">
+                                  <site name="left_wrist_imu_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+                                  <body name="left_wrist_camera_accel_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="left_wrist_camera_gyro_frame" pos="-0.01174 -0.00552 0.0051" quat="1 0 0 0">
+                                  <body name="left_wrist_camera_gyro_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="right_lift_carriage_link" pos="0.06475 -0.081 0.156998" quat="1 0 0 0">
+          <joint name="right_lift_joint" axis="0 0 1" damping="25" armature="0.5" type="slide" range="0 0.69"/>
+          <inertial pos="0.18 -0.06 -0.01" mass="1.35" diaginertia="0.00657 0.019125 0.023445" quat="1 0 0 0"/>
+          <geom name="right_lift_carriage_vis" class="visual" mesh="m_lift_right_lift_carriage_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.24 0.27 1"/>
+          <geom name="right_carriage_pad_col" class="collision" pos="0.18 -0.12 -0.049" quat="1 0 0 0" type="box" size="0.18 0.05 0.006"/>
+          <geom name="right_carriage_slide_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="box" size="0.03 0.0675 0.045"/>
+          <body name="right_arm_base_link" pos="0.35075 -0.12 -0.045" quat="1 0 0 0">
+            <inertial pos="-0.004736 2.6e-05 0.041452" mass="1.02" diaginertia="0.0008793938 0.002691172 0.002826124" quat="0.476584 0.4739772 0.525074 -0.5220254"/>
+            <geom name="right_arm_base_vis" class="visual" mesh="m_piperx_base_link_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+            <geom name="right_arm_base_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_base_link_obj"/>
+            <body name="right_arm_link1" pos="0 0 0.123" quat="0 0 0 1">
+              <joint name="right_arm_joint1" axis="0 0 1" damping="1.2" armature="0.05" type="hinge" range="-2.617994 2.617994"/>
+              <inertial pos="0.00053 -0.00039 -0.00315" mass="0.71" diaginertia="0.0004083598 0.0004575198 0.0005012004" quat="-0.4868595 -0.5138556 0.5554258 0.4363742"/>
+              <geom name="right_arm_link1_vis" class="visual" mesh="m_piperx_link1_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.81 1"/>
+              <geom name="right_arm_link1_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link1_obj"/>
+              <body name="right_arm_link2" pos="0 0 0" quat="-0.705478 -0.705478 0.047971 -0.047971">
+                <joint name="right_arm_joint2" axis="0 0 1" damping="1.2" armature="0.05" type="hinge" range="0 3.141593"/>
+                <inertial pos="0.21856 -0.00859 0.00227" mass="1.16" diaginertia="0.00106833 0.06755821 0.06768412" quat="0.7427093 -0.6694716 0.01026935 -0.009235616"/>
+                <geom name="right_arm_link2_vis" class="visual" mesh="m_piperx_link2_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.23 0.26 1"/>
+                <geom name="right_arm_link2_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link2_obj"/>
+                <body name="right_arm_link3" pos="0.28503 0 0" quat="0.151175 0 0 0.988507">
+                  <joint name="right_arm_joint3" axis="0 0 1" damping="1.2" armature="0.05" type="hinge" range="-2.96706 0"/>
+                  <inertial pos="0.2014 -0.00418 -0.00141" mass="0.67" diaginertia="0.0003319539 0.03356992 0.03360636" quat="0.7229038 -0.6909337 0.004305511 -0.001474669"/>
+                  <geom name="right_arm_link3_vis" class="visual" mesh="m_piperx_link3_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.81 1"/>
+                  <geom name="right_arm_link3_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link3_obj"/>
+                  <body name="right_arm_link4" pos="0.27364 0 0" quat="0.999187 0 0 0.040306">
+                    <joint name="right_arm_joint4" axis="0 0 1" damping="0.5" armature="0.02" type="hinge" range="-1.553343 1.553343"/>
+                    <inertial pos="0.059 -0.05831 0.002" mass="0.39" diaginertia="0.0001956848 0.003075013 0.003102412" quat="0.7783446 -0.5462451 0.1790385 -0.2524703"/>
+                    <geom name="right_arm_link4_vis" class="visual" mesh="m_piperx_link4_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.23 0.26 1"/>
+                    <geom name="right_arm_link4_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link4_obj"/>
+                    <body name="right_arm_link5" pos="0.07466 0 0" quat="0.5 -0.5 0.5 0.5">
+                      <joint name="right_arm_joint5" axis="0 0 1" damping="0.5" armature="0.02" type="hinge" range="-1.553343 1.553343"/>
+                      <inertial pos="5e-05 -0.01282 -0.00429" mass="0.35" diaginertia="0.0001773565 0.0001942927 0.0002266008" quat="0.5129298 0.488676 -0.5118786 -0.4858797"/>
+                      <geom name="right_arm_link5_vis" class="visual" mesh="m_piperx_link5_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.81 1"/>
+                      <geom name="right_arm_link5_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link5_obj"/>
+                      <body name="right_arm_link6" pos="0 -0.035 0" quat="0.707107 0.707107 0 0">
+                        <joint name="right_arm_joint6" axis="0 0 1" damping="0.5" armature="0.02" type="hinge" range="-2.96706 2.96706"/>
+                        <inertial pos="0.001349 0 -0.00345" mass="0.016554" diaginertia="1.517213e-06 1.517213e-06 2.852968e-06" quat="0.02660798 0.706606 -0.706606 -0.02660798"/>
+                        <geom name="right_arm_link6_vis" class="visual" mesh="m_piperx_link6_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.25 0.27 0.3 1"/>
+                        <geom name="right_arm_link6_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_link6_obj"/>
+                        <body name="right_arm_flange_link" pos="0 0 0" quat="1 0 0 0">
+                          <inertial pos="0.001152 0.000782 0.004798" mass="0.04" diaginertia="9.935389e-06 1.0508e-05 1.965287e-05" quat="1 0 0 0"/>
+                          <geom name="right_arm_flange_vis" class="visual" mesh="m_piperx_flange_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.65 0.67 0.7 1"/>
+                          <geom name="right_arm_flange_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_flange_obj"/>
+                          <body name="right_gripper_base_link" pos="0 0 0.0045" quat="0.707107 0 0 0.707107">
+                            <inertial pos="-0.000184 8.1e-05 0.032144" mass="0.45" diaginertia="0.0002086718 0.0004435176 0.000466573" quat="0.5 0.5 0.5 0.5"/>
+                            <geom name="right_gripper_base_vis" class="visual" mesh="m_piperx_gripper_base_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+                            <geom name="right_wrist_cam_bracket_vis" class="visual" mesh="m_sensors_piper_wrist_cam_bracket_v2_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
+                            <geom name="right_gripper_base_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_gripper_base_obj"/>
+                            <body name="right_gripper_link1" pos="0 0 0.138" quat="0.707107 0.707107 0 0">
+                              <joint name="right_gripper_joint1" axis="0 0 1" damping="2" armature="0.02" type="slide" range="0 0.05"/>
+                              <inertial pos="0.000651 -0.049193 0.009723" mass="0.025" diaginertia="5.079762e-06 1.085091e-05 1.452291e-05" quat="0.7239948 -0.07058639 -0.06430624 -0.6831646"/>
+                              <geom name="right_gripper_link1_vis" class="visual" mesh="m_piperx_gripper_link1_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.78 0.8 0.82 1"/>
+                              <geom name="right_gripper_link1_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_gripper_link1_obj"/>
+                            </body>
+                            <body name="right_gripper_link2" pos="0 0 0.138" quat="0 0 -0.707107 -0.707107">
+                              <joint name="right_gripper_joint2" axis="0 0 -1" damping="2" armature="0.02" type="slide" range="-0.05 0"/>
+                              <inertial pos="0.000651 -0.049193 0.009723" mass="0.025" diaginertia="5.079762e-06 1.085091e-05 1.452291e-05" quat="0.7239948 -0.07058639 -0.06430624 -0.6831646"/>
+                              <geom name="right_gripper_link2_vis" class="visual" mesh="m_piperx_gripper_link2_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.78 0.8 0.82 1"/>
+                              <geom name="right_gripper_link2_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="mesh" mesh="m_piperx_gripper_link2_obj"/>
+                            </body>
+                            <body name="right_ee_link" pos="0 0 0.138" quat="1 0 0 0">
+                              <site name="right_ee_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+                            </body>
+                            <body name="right_wrist_camera_front_center_link" pos="-0.07358 0.011 0.03867" quat="0.819152 -0.000692 -0.573576 -0.000485">
+                              <inertial pos="-0.0125 0 0" mass="0.072" diaginertia="7.515015e-06 5.235e-05 5.236501e-05" quat="-0.7071068 0 0 0.7071068"/>
+                              <geom name="right_wrist_camera_visual" class="visual" mesh="m_sensors_realsense_d435i_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.8 1"/>
+                              <geom name="right_wrist_camera_col" class="collision" pos="-0.012525 0 0" quat="1 0 0 0" type="box" size="0.012525 0.045 0.0125"/>
+                              <camera name="right_wrist_camera_color" pos="-0.0043 0.0325 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.0027 0.002025" focal="0.0025945313 0.0025945313" principalpixel="0 0"/>
+                              <camera name="right_wrist_camera_depth" pos="-0.0043 0.0175 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.00384 0.00288" focal="0.00231 0.00231" principalpixel="0 0"/>
+                              <body name="right_wrist_camera_link" pos="-0.0043 0.0175 0" quat="1 0 0 0">
+                                <body name="right_wrist_camera_depth_frame" pos="0 0 0" quat="1 0 0 0">
+                                  <body name="right_wrist_camera_depth_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="right_wrist_camera_infra1_frame" pos="0 0 0" quat="1 0 0 0">
+                                  <body name="right_wrist_camera_infra1_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="right_wrist_camera_infra2_frame" pos="0 -0.05 0" quat="1 0 0 0">
+                                  <body name="right_wrist_camera_infra2_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="right_wrist_camera_color_frame" pos="0 0.015 0" quat="1 0 0 0">
+                                  <body name="right_wrist_camera_color_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="right_wrist_camera_accel_frame" pos="-0.01174 -0.00552 0.0051" quat="1 0 0 0">
+                                  <site name="right_wrist_imu_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+                                  <body name="right_wrist_camera_accel_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                                <body name="right_wrist_camera_gyro_frame" pos="-0.01174 -0.00552 0.0051" quat="1 0 0 0">
+                                  <body name="right_wrist_camera_gyro_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+                                </body>
+                              </body>
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+        <body name="lidar_link" pos="0.2985 0 0.4143" quat="1 0 0 0">
+          <inertial pos="0 0 -0.015" mass="0.9" diaginertia="0.0015 0.0015 0.0015" quat="1 0 0 0"/>
+          <geom name="helios_lidar_vis" class="visual" mesh="m_sensors_helios_lidar_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.16 0.17 0.19 1"/>
+          <geom name="helios_lidar_col" class="collision" pos="0 0 -0.0135" quat="1 0 0 0" type="cylinder" size="0.05 0.05"/>
+          <site name="lidar_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+        </body>
+        <body name="imu_link" pos="0.33 0 0.02675" quat="1 0 0 0">
+          <inertial pos="0 0 0" mass="0.05" diaginertia="1.199204e-05 1.199204e-05 1.856533e-05" quat="1 0 0 0"/>
+          <geom name="ch110_imu_vis" class="visual" mesh="m_sensors_ch110_imu_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.2 0.28 0.42 1"/>
+          <site name="imu_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+        </body>
+        <body name="nav_camera_link" pos="0.35568 0 0.20761" quat="0.965926 0 0.258819 0">
+          <inertial pos="-0.011 0 0" mass="0.08" diaginertia="7.066667e-06 4.589333e-05 4.650667e-05" quat="0.5 0.5 0.5 0.5"/>
+          <geom name="orbbec_nav_vis" class="visual" mesh="m_sensors_orbbec_nav_camera_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.14 0.15 0.17 1"/>
+          <geom name="orbbec_nav_col" class="collision" pos="-0.011 0 0" quat="1 0 0 0" type="box" size="0.011 0.04 0.012"/>
+          <camera name="nav_camera_color" pos="-0 0.015 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.0032 0.0024" focal="0.00256 0.002575" principalpixel="0 0"/>
+          <camera name="nav_camera_depth" pos="-0 0 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 400" sensorsize="0.00384 0.0024" focal="0.002322 0.001998" principalpixel="0 0"/>
+          <body name="nav_camera_depth_frame" pos="0 0 0" quat="1 0 0 0">
+            <body name="nav_camera_depth_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+          </body>
+          <body name="nav_camera_color_frame" pos="0 0.015 0" quat="1 0 0 0">
+            <body name="nav_camera_color_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+          </body>
+        </body>
+        <body name="scene_camera_front_center_link" pos="0.313495 -0.0005 0.565507" quat="0.992912 0 0.118852 0">
+          <inertial pos="-0.0125 0 0" mass="0.072" diaginertia="7.515015e-06 5.235e-05 5.236501e-05" quat="-0.7071068 0 0 0.7071068"/>
+          <geom name="scene_camera_visual" class="visual" mesh="m_sensors_realsense_d435i_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.76 0.78 0.8 1"/>
+          <geom name="scene_camera_col" class="collision" pos="-0.012525 0 0" quat="1 0 0 0" type="box" size="0.012525 0.045 0.0125"/>
+          <camera name="scene_camera_color" pos="-0.0043 0.0325 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.0027 0.002025" focal="0.0025945313 0.0025945313" principalpixel="0 0"/>
+          <camera name="scene_camera_depth" pos="-0.0043 0.0175 0" quat="0.5 0.5 -0.5 -0.5" resolution="640 480" sensorsize="0.00384 0.00288" focal="0.00231 0.00231" principalpixel="0 0"/>
+          <body name="scene_camera_link" pos="-0.0043 0.0175 0" quat="1 0 0 0">
+            <body name="scene_camera_depth_frame" pos="0 0 0" quat="1 0 0 0">
+              <body name="scene_camera_depth_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+            </body>
+            <body name="scene_camera_infra1_frame" pos="0 0 0" quat="1 0 0 0">
+              <body name="scene_camera_infra1_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+            </body>
+            <body name="scene_camera_infra2_frame" pos="0 -0.05 0" quat="1 0 0 0">
+              <body name="scene_camera_infra2_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+            </body>
+            <body name="scene_camera_color_frame" pos="0 0.015 0" quat="1 0 0 0">
+              <body name="scene_camera_color_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+            </body>
+            <body name="scene_camera_accel_frame" pos="-0.01174 -0.00552 0.0051" quat="1 0 0 0">
+              <site name="scene_imu_site" pos="0 0 0" quat="1 0 0 0" size="0.008" rgba="0.1 0.8 0.3 0.6" group="4"/>
+              <body name="scene_camera_accel_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+            </body>
+            <body name="scene_camera_gyro_frame" pos="-0.01174 -0.00552 0.0051" quat="1 0 0 0">
+              <body name="scene_camera_gyro_optical_frame" pos="0 0 0" quat="0.5 -0.5 0.5 -0.5"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="base_link" body2="fl_steering_link"/>
+    <exclude body1="fl_steering_link" body2="fl_wheel_link"/>
+    <exclude body1="base_link" body2="fr_steering_link"/>
+    <exclude body1="fr_steering_link" body2="fr_wheel_link"/>
+    <exclude body1="base_link" body2="rl_steering_link"/>
+    <exclude body1="rl_steering_link" body2="rl_wheel_link"/>
+    <exclude body1="base_link" body2="rr_steering_link"/>
+    <exclude body1="rr_steering_link" body2="rr_wheel_link"/>
+    <exclude body1="base_link" body2="left_lift_carriage_link"/>
+    <exclude body1="base_link" body2="right_lift_carriage_link"/>
+    <exclude body1="left_arm_base_link" body2="left_arm_link1"/>
+    <exclude body1="left_arm_link1" body2="left_arm_link2"/>
+    <exclude body1="left_arm_link2" body2="left_arm_link3"/>
+    <exclude body1="left_arm_link3" body2="left_arm_link4"/>
+    <exclude body1="left_arm_link4" body2="left_arm_link5"/>
+    <exclude body1="left_arm_link5" body2="left_arm_link6"/>
+    <exclude body1="left_gripper_base_link" body2="left_gripper_link1"/>
+    <exclude body1="left_gripper_base_link" body2="left_gripper_link2"/>
+    <exclude body1="right_arm_base_link" body2="right_arm_link1"/>
+    <exclude body1="right_arm_link1" body2="right_arm_link2"/>
+    <exclude body1="right_arm_link2" body2="right_arm_link3"/>
+    <exclude body1="right_arm_link3" body2="right_arm_link4"/>
+    <exclude body1="right_arm_link4" body2="right_arm_link5"/>
+    <exclude body1="right_arm_link5" body2="right_arm_link6"/>
+    <exclude body1="right_gripper_base_link" body2="right_gripper_link1"/>
+    <exclude body1="right_gripper_base_link" body2="right_gripper_link2"/>
+    <exclude body1="base_link" body2="fl_wheel_link"/>
+    <exclude body1="base_link" body2="fr_wheel_link"/>
+    <exclude body1="base_link" body2="rl_wheel_link"/>
+    <exclude body1="base_link" body2="rr_wheel_link"/>
+    <exclude body1="left_arm_base_link" body2="left_arm_link2"/>
+    <exclude body1="left_arm_link5" body2="left_gripper_base_link"/>
+    <exclude body1="left_arm_link6" body2="left_gripper_base_link"/>
+    <exclude body1="left_gripper_link1" body2="left_gripper_link2"/>
+    <exclude body1="left_arm_link5" body2="left_wrist_camera_front_center_link"/>
+    <exclude body1="left_arm_link6" body2="left_wrist_camera_front_center_link"/>
+    <exclude body1="left_arm_flange_link" body2="left_wrist_camera_front_center_link"/>
+    <exclude body1="left_gripper_base_link" body2="left_wrist_camera_front_center_link"/>
+    <exclude body1="left_gripper_link1" body2="left_wrist_camera_front_center_link"/>
+    <exclude body1="left_gripper_link2" body2="left_wrist_camera_front_center_link"/>
+    <exclude body1="left_lift_carriage_link" body2="left_arm_link1"/>
+    <exclude body1="left_lift_carriage_link" body2="left_arm_link2"/>
+    <exclude body1="base_link" body2="left_arm_base_link"/>
+    <exclude body1="right_arm_base_link" body2="right_arm_link2"/>
+    <exclude body1="right_arm_link5" body2="right_gripper_base_link"/>
+    <exclude body1="right_arm_link6" body2="right_gripper_base_link"/>
+    <exclude body1="right_gripper_link1" body2="right_gripper_link2"/>
+    <exclude body1="right_arm_link5" body2="right_wrist_camera_front_center_link"/>
+    <exclude body1="right_arm_link6" body2="right_wrist_camera_front_center_link"/>
+    <exclude body1="right_arm_flange_link" body2="right_wrist_camera_front_center_link"/>
+    <exclude body1="right_gripper_base_link" body2="right_wrist_camera_front_center_link"/>
+    <exclude body1="right_gripper_link1" body2="right_wrist_camera_front_center_link"/>
+    <exclude body1="right_gripper_link2" body2="right_wrist_camera_front_center_link"/>
+    <exclude body1="right_lift_carriage_link" body2="right_arm_link1"/>
+    <exclude body1="right_lift_carriage_link" body2="right_arm_link2"/>
+    <exclude body1="base_link" body2="right_arm_base_link"/>
+    <exclude body1="base_link" body2="nav_camera_link"/>
+    <exclude body1="base_link" body2="scene_camera_front_center_link"/>
+    <exclude body1="base_link" body2="lidar_link"/>
+    <exclude body1="base_link" body2="imu_link"/>
+  </contact>
+  <equality>
+    <joint name="left_gripper_joint2_mimic" joint1="left_gripper_joint2" joint2="left_gripper_joint1" polycoef="0.0 -1.0 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1"/>
+    <joint name="right_gripper_joint2_mimic" joint1="right_gripper_joint2" joint2="right_gripper_joint1" polycoef="0.0 -1.0 0 0 0" solimp="0.95 0.99 0.001" solref="0.005 1"/>
+  </equality>
+  <actuator>
+    <position name="act_fl_steering_joint" joint="fl_steering_joint" kp="400" kv="25" ctrlrange="-2.1 2.1" forcerange="-50 50"/>
+    <velocity name="act_fl_wheel_joint" joint="fl_wheel_joint" kv="20" forcerange="-100 100"/>
+    <position name="act_fr_steering_joint" joint="fr_steering_joint" kp="400" kv="25" ctrlrange="-2.1 2.1" forcerange="-50 50"/>
+    <velocity name="act_fr_wheel_joint" joint="fr_wheel_joint" kv="20" forcerange="-100 100"/>
+    <position name="act_rl_steering_joint" joint="rl_steering_joint" kp="400" kv="25" ctrlrange="-2.1 2.1" forcerange="-50 50"/>
+    <velocity name="act_rl_wheel_joint" joint="rl_wheel_joint" kv="20" forcerange="-100 100"/>
+    <position name="act_rr_steering_joint" joint="rr_steering_joint" kp="400" kv="25" ctrlrange="-2.1 2.1" forcerange="-50 50"/>
+    <velocity name="act_rr_wheel_joint" joint="rr_wheel_joint" kv="20" forcerange="-100 100"/>
+    <position name="act_left_lift_joint" joint="left_lift_joint" kp="8000" kv="500" ctrlrange="0 0.69" forcerange="-500 500"/>
+    <position name="act_right_lift_joint" joint="right_lift_joint" kp="8000" kv="500" ctrlrange="0 0.69" forcerange="-500 500"/>
+    <position name="act_left_arm_joint1" joint="left_arm_joint1" kp="250" kv="25" ctrlrange="-2.617994 2.617994" forcerange="-100 100"/>
+    <position name="act_left_arm_joint2" joint="left_arm_joint2" kp="320" kv="30" ctrlrange="0 3.141593" forcerange="-100 100"/>
+    <position name="act_left_arm_joint3" joint="left_arm_joint3" kp="260" kv="25" ctrlrange="-2.96706 0" forcerange="-100 100"/>
+    <position name="act_left_arm_joint4" joint="left_arm_joint4" kp="120" kv="12" ctrlrange="-1.553343 1.553343" forcerange="-100 100"/>
+    <position name="act_left_arm_joint5" joint="left_arm_joint5" kp="90" kv="8" ctrlrange="-1.553343 1.553343" forcerange="-100 100"/>
+    <position name="act_left_arm_joint6" joint="left_arm_joint6" kp="60" kv="5" ctrlrange="-2.96706 2.96706" forcerange="-100 100"/>
+    <position name="act_left_gripper_joint1" joint="left_gripper_joint1" kp="200" kv="20" ctrlrange="0 0.05" forcerange="-20 20"/>
+    <position name="act_right_arm_joint1" joint="right_arm_joint1" kp="250" kv="25" ctrlrange="-2.617994 2.617994" forcerange="-100 100"/>
+    <position name="act_right_arm_joint2" joint="right_arm_joint2" kp="320" kv="30" ctrlrange="0 3.141593" forcerange="-100 100"/>
+    <position name="act_right_arm_joint3" joint="right_arm_joint3" kp="260" kv="25" ctrlrange="-2.96706 0" forcerange="-100 100"/>
+    <position name="act_right_arm_joint4" joint="right_arm_joint4" kp="120" kv="12" ctrlrange="-1.553343 1.553343" forcerange="-100 100"/>
+    <position name="act_right_arm_joint5" joint="right_arm_joint5" kp="90" kv="8" ctrlrange="-1.553343 1.553343" forcerange="-100 100"/>
+    <position name="act_right_arm_joint6" joint="right_arm_joint6" kp="60" kv="5" ctrlrange="-2.96706 2.96706" forcerange="-100 100"/>
+    <position name="act_right_gripper_joint1" joint="right_gripper_joint1" kp="200" kv="20" ctrlrange="0 0.05" forcerange="-20 20"/>
+  </actuator>
+  <sensor>
+    <gyro name="imu_gyro" site="imu_site"/>
+    <accelerometer name="imu_accel" site="imu_site"/>
+    <framequat name="imu_quat" objtype="site" objname="imu_site"/>
+    <gyro name="scene_imu_site_gyro" site="scene_imu_site"/>
+    <accelerometer name="scene_imu_site_accel" site="scene_imu_site"/>
+    <gyro name="left_wrist_imu_site_gyro" site="left_wrist_imu_site"/>
+    <accelerometer name="left_wrist_imu_site_accel" site="left_wrist_imu_site"/>
+    <gyro name="right_wrist_imu_site_gyro" site="right_wrist_imu_site"/>
+    <accelerometer name="right_wrist_imu_site_accel" site="right_wrist_imu_site"/>
+    <jointpos name="jp_fl_steering_joint" joint="fl_steering_joint"/>
+    <jointvel name="jv_fl_steering_joint" joint="fl_steering_joint"/>
+    <jointpos name="jp_fl_wheel_joint" joint="fl_wheel_joint"/>
+    <jointvel name="jv_fl_wheel_joint" joint="fl_wheel_joint"/>
+    <jointpos name="jp_fr_steering_joint" joint="fr_steering_joint"/>
+    <jointvel name="jv_fr_steering_joint" joint="fr_steering_joint"/>
+    <jointpos name="jp_fr_wheel_joint" joint="fr_wheel_joint"/>
+    <jointvel name="jv_fr_wheel_joint" joint="fr_wheel_joint"/>
+    <jointpos name="jp_rl_steering_joint" joint="rl_steering_joint"/>
+    <jointvel name="jv_rl_steering_joint" joint="rl_steering_joint"/>
+    <jointpos name="jp_rl_wheel_joint" joint="rl_wheel_joint"/>
+    <jointvel name="jv_rl_wheel_joint" joint="rl_wheel_joint"/>
+    <jointpos name="jp_rr_steering_joint" joint="rr_steering_joint"/>
+    <jointvel name="jv_rr_steering_joint" joint="rr_steering_joint"/>
+    <jointpos name="jp_rr_wheel_joint" joint="rr_wheel_joint"/>
+    <jointvel name="jv_rr_wheel_joint" joint="rr_wheel_joint"/>
+    <jointpos name="jp_left_lift_joint" joint="left_lift_joint"/>
+    <jointvel name="jv_left_lift_joint" joint="left_lift_joint"/>
+    <jointpos name="jp_right_lift_joint" joint="right_lift_joint"/>
+    <jointvel name="jv_right_lift_joint" joint="right_lift_joint"/>
+    <jointpos name="jp_left_arm_joint1" joint="left_arm_joint1"/>
+    <jointvel name="jv_left_arm_joint1" joint="left_arm_joint1"/>
+    <jointpos name="jp_left_arm_joint2" joint="left_arm_joint2"/>
+    <jointvel name="jv_left_arm_joint2" joint="left_arm_joint2"/>
+    <jointpos name="jp_left_arm_joint3" joint="left_arm_joint3"/>
+    <jointvel name="jv_left_arm_joint3" joint="left_arm_joint3"/>
+    <jointpos name="jp_left_arm_joint4" joint="left_arm_joint4"/>
+    <jointvel name="jv_left_arm_joint4" joint="left_arm_joint4"/>
+    <jointpos name="jp_left_arm_joint5" joint="left_arm_joint5"/>
+    <jointvel name="jv_left_arm_joint5" joint="left_arm_joint5"/>
+    <jointpos name="jp_left_arm_joint6" joint="left_arm_joint6"/>
+    <jointvel name="jv_left_arm_joint6" joint="left_arm_joint6"/>
+    <jointpos name="jp_left_gripper_joint1" joint="left_gripper_joint1"/>
+    <jointvel name="jv_left_gripper_joint1" joint="left_gripper_joint1"/>
+    <jointpos name="jp_right_arm_joint1" joint="right_arm_joint1"/>
+    <jointvel name="jv_right_arm_joint1" joint="right_arm_joint1"/>
+    <jointpos name="jp_right_arm_joint2" joint="right_arm_joint2"/>
+    <jointvel name="jv_right_arm_joint2" joint="right_arm_joint2"/>
+    <jointpos name="jp_right_arm_joint3" joint="right_arm_joint3"/>
+    <jointvel name="jv_right_arm_joint3" joint="right_arm_joint3"/>
+    <jointpos name="jp_right_arm_joint4" joint="right_arm_joint4"/>
+    <jointvel name="jv_right_arm_joint4" joint="right_arm_joint4"/>
+    <jointpos name="jp_right_arm_joint5" joint="right_arm_joint5"/>
+    <jointvel name="jv_right_arm_joint5" joint="right_arm_joint5"/>
+    <jointpos name="jp_right_arm_joint6" joint="right_arm_joint6"/>
+    <jointvel name="jv_right_arm_joint6" joint="right_arm_joint6"/>
+    <jointpos name="jp_right_gripper_joint1" joint="right_gripper_joint1"/>
+    <jointvel name="jv_right_gripper_joint1" joint="right_gripper_joint1"/>
+  </sensor>
+  <keyframe>
+    <key name="home" qpos="0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0.3 0 1.05 -1.05 0.9 0 0 0.035 -0.035 0.3 0 1.05 -1.05 0.9 0 0 0.035 -0.035" ctrl="0 0 0 0 0 0 0 0 0.3 0 1.05 -1.05 0.9 0 0 0.035 0.3 0 1.05 -1.05 0.9 0 0 0.035"/>
+  </keyframe>
+</mujoco>

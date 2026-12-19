@@ -1,8 +1,4 @@
-# Robot URDF & Mesh Assets
+# Robot URDF & Reference Assets
 
-将整机与分部件模型放到此目录下，供后续 Phase 2 替换占位参数：
-
-- `ranger_mini/`：Ranger Mini 底盘 URDF / meshes
-- `lift/`：升降柱结构参数与行程限位
-- `piperx/`：松灵 PiperX 机械臂 URDF / MDH 参数（替换 `robot_portal/kinematics/piperx_ik.py` 中的占位表）
-- `lunarbot_full.urdf`：整机合装 URDF（底盘 -> 升降 -> 胸口相机 -> 左右 PiperX 基座 -> 双腕相机 -> 激光雷达）
+- `lunarbot_full.urdf`：整机合装 URDF（`85` links、`84` joints：Ranger Mini 3.0 四轮独立转向/驱动 + 双 DMS135S 升降柱 + 胸口正装 D435i + 双官方 AgileX PiperX 6-DoF 机械臂 + 双 AGX 100mm 夹爪 + 双腕 D435i + Helios 16P 激光雷达 + CH110 IMU + 前视 Orbbec 相机；mesh 路径复用 `../mjcf/meshes/`）。
+- `piperx/mdh_params.yaml`：松灵官方 `pyAgxArm` PiperX MDH 参数、关节限位与力矩换算系数（与 `robot_portal/kinematics/piperx_ik.py` 对齐）。

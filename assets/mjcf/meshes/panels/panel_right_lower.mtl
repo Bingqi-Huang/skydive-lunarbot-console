@@ -1,0 +1,12 @@
+newmtl panel_livery
+Kd 1.0000 1.0000 1.0000
+Ka 0.2000 0.2000 0.2000
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+map_Kd ../../textures/panel_right_lower.png
+
+newmtl panel_edge
+Kd 0.9200 0.9250 0.9350
+Ka 0.2000 0.2000 0.2000
+Ks 0.1500 0.1500 0.1500
+Ns 32.0

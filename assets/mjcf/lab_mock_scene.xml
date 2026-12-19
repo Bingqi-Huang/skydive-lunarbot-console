@@ -1,0 +1,79 @@
+<mujoco model="lunarbot_mock_lab">
+  <include file="lunarbot_full.xml"/>
+
+  <statistic center="-0.8 0.0 0.75" extent="3.0"/>
+
+  <visual>
+    <rgba haze="0.93 0.92 0.89 1"/>
+    <headlight ambient="0.28 0.28 0.28" diffuse="0.32 0.31 0.30" specular="0.10 0.10 0.10"/>
+    <global offwidth="640" offheight="480"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.92 0.91 0.88" rgb2="0.76 0.79 0.82" width="256" height="256"/>
+    <texture name="lab_floor_tex" type="2d" builtin="checker" rgb1="0.86 0.85 0.82" rgb2="0.79 0.78 0.75" width="512" height="512" mark="edge" markrgb="0.70 0.69 0.66"/>
+    <material name="lab_floor_mat" texture="lab_floor_tex" texrepeat="12 10" texuniform="true" reflectance="0.03"/>
+    <material name="wall_mat" rgba="0.91 0.90 0.87 1" specular="0.05" shininess="0.1"/>
+    <material name="bench_top_mat" rgba="0.82 0.77 0.70 1" specular="0.10" shininess="0.2"/>
+    <material name="bench_leg_mat" rgba="0.30 0.31 0.34 1" specular="0.2" shininess="0.3"/>
+    <material name="pantry_mat" rgba="0.76 0.72 0.67 1" specular="0.08" shininess="0.15"/>
+    <material name="rack_mat" rgba="0.52 0.55 0.59 1" specular="0.15" shininess="0.25"/>
+  </asset>
+
+  <worldbody>
+    <light name="lab_key" pos="-2.0 -2.5 3.6" dir="0.35 0.40 -0.85" diffuse="0.55 0.54 0.51" specular="0.15 0.15 0.15" castshadow="true"/>
+    <light name="lab_fill" pos="2.5 2.5 3.4" dir="-0.45 -0.45 -0.75" diffuse="0.30 0.31 0.33" specular="0.06 0.06 0.06" castshadow="false"/>
+    <light name="lab_overhead" pos="0.0 0.0 4.0" dir="0 0 -1" diffuse="0.25 0.25 0.25" specular="0.05 0.05 0.05" castshadow="false"/>
+
+    <!-- 12m x 10m lab floor -->
+    <geom name="floor" type="plane" size="6.0 5.0 0.1" material="lab_floor_mat" condim="4" friction="1.2 0.01 0.001"/>
+
+    <!-- Outer room walls matching MockRobotBackend occupancy map [-6..6, -5..5] -->
+    <geom name="wall_north" type="box" pos="0 4.9 1.2" size="6.0 0.10 1.2" material="wall_mat"/>
+    <geom name="wall_south" type="box" pos="0 -4.9 1.2" size="6.0 0.10 1.2" material="wall_mat"/>
+    <geom name="wall_east" type="box" pos="5.9 0 1.2" size="0.10 5.0 1.2" material="wall_mat"/>
+    <geom name="wall_west" type="box" pos="-5.9 0 1.2" size="0.10 5.0 1.2" material="wall_mat"/>
+
+    <!-- Central manipulation workbench: x in [-0.6, 1.2], y in [-0.5, 0.7], top z = 0.74 m -->
+    <body name="central_workbench" pos="0.30 0.10 0">
+      <geom name="workbench_top" type="box" pos="0 0 0.72" size="0.90 0.60 0.02" material="bench_top_mat"/>
+      <geom name="workbench_leg_1" type="cylinder" pos="-0.82 -0.52 0.35" size="0.024 0.35" material="bench_leg_mat"/>
+      <geom name="workbench_leg_2" type="cylinder" pos="-0.82 0.52 0.35" size="0.024 0.35" material="bench_leg_mat"/>
+      <geom name="workbench_leg_3" type="cylinder" pos="0.82 -0.52 0.35" size="0.024 0.35" material="bench_leg_mat"/>
+      <geom name="workbench_leg_4" type="cylinder" pos="0.82 0.52 0.35" size="0.024 0.35" material="bench_leg_mat"/>
+      <!-- Reference mat on manipulation zone (west side) -->
+      <geom name="workbench_mat" type="box" pos="-0.60 0.0 0.741" size="0.26 0.42 0.001" rgba="0.32 0.35 0.38 1" contype="0" conaffinity="0"/>
+      <!-- Decorative monitor & tray on far side of bench -->
+      <geom name="bench_tray" type="box" pos="0.28 0.18 0.752" size="0.18 0.13 0.012" rgba="0.88 0.87 0.85 1"/>
+      <geom name="bench_box_decor" type="box" pos="0.45 -0.25 0.79" size="0.09 0.09 0.05" rgba="0.65 0.56 0.48 1"/>
+    </body>
+
+    <!-- Graspable tabletop objects on west side of central workbench (z_top = 0.74m) -->
+    <body name="red_cube" pos="-0.40 0.28 0.768">
+      <geom name="red_cube_geom" type="box" size="0.028 0.028 0.028" rgba="0.78 0.28 0.24 1"/>
+    </body>
+    <body name="green_box" pos="-0.44 0.10 0.780">
+      <geom name="green_box_geom" type="cylinder" size="0.026 0.040" rgba="0.30 0.58 0.40 1"/>
+    </body>
+    <body name="blue_cup" pos="-0.38 -0.08 0.772">
+      <geom name="blue_cup_geom" type="box" size="0.028 0.028 0.032" rgba="0.26 0.46 0.72 1"/>
+    </body>
+
+    <!-- Upper-right pantry counter: x in [2.6, 5.4], y in [1.8, 3.3] -->
+    <body name="pantry_counter" pos="4.0 2.55 0">
+      <geom name="pantry_body" type="box" pos="0 0 0.425" size="1.4 0.75 0.425" material="pantry_mat"/>
+      <geom name="pantry_top" type="box" pos="0 0 0.865" size="1.42 0.77 0.02" rgba="0.92 0.91 0.89 1"/>
+      <geom name="coffee_machine" type="box" pos="-0.8 -0.2 1.03" size="0.15 0.18 0.15" rgba="0.24 0.25 0.28 1"/>
+    </body>
+
+    <!-- Partition wall: x in [1.5, 1.75], y in [-4.8, -1.6] -->
+    <geom name="partition_wall" type="box" pos="1.625 -3.2 1.1" size="0.125 1.6 1.1" material="wall_mat"/>
+
+    <!-- Left storage rack: x in [-5.5, -3.4], y in [1.6, 3.8] -->
+    <body name="storage_rack" pos="-4.45 2.7 0">
+      <geom name="rack_base" type="box" pos="0 0 0.80" size="1.05 1.10 0.80" material="rack_mat"/>
+      <geom name="rack_bin1" type="box" pos="0.3 -0.4 1.72" size="0.25 0.25 0.12" rgba="0.72 0.48 0.36 1"/>
+      <geom name="rack_bin2" type="box" pos="-0.3 0.3 1.72" size="0.28 0.28 0.12" rgba="0.45 0.56 0.64 1"/>
+    </body>
+  </worldbody>
+</mujoco>
