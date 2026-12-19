@@ -345,7 +345,14 @@ def _empty_map_png(width: int = 200, height: int = 200) -> bytes:
 
 
 class RosNavAdapter:
-    """Bridge AgileX Ranger Mini + official ROS navigation/SLAM/sensors to RobotBackend."""
+    """Bridge AgileX Ranger Mini 3.0 + official ROS navigation/SLAM/sensors to RobotBackend.
+
+    Hardware notes (verified against `ranger_ros2` source; see `docs/hardware/ranger-mini-3.md`):
+    - On Ranger Mini 3.0 `ranger_ros2`, publishing `linear.y != 0` switches to `MOTION_MODE_PARALLEL`
+      and ignores `angular.z`; during `mode_changing == true` the chassis ignores velocity commands.
+    - If the onboard PC runs commercial AgileX Navis instead of open-source ROS, bridge `:9090` WS +
+      `/apiUrl` HTTP per `docs/hardware/navis-api.md` (use `/run_management/virtual_joy` outside nav mode).
+    """
 
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config

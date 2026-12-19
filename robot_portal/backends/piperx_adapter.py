@@ -56,7 +56,8 @@ class HardwareArmSnapshot:
 
 
 def _default_home_joints(side: str) -> list[float]:
-    return [0.55 if side == "left" else -0.55, 1.45, -1.25, 0.0, 0.75, 0.0]
+    # Piper-X uses Yaw(J1)-Pitch(J2-4)-Yaw(J5)-Roll(J6), so J5=0 keeps left/right mirror-symmetric.
+    return [0.55 if side == "left" else -0.55, 1.45, -1.25, 0.0, 0.0, 0.0]
 
 
 class PiperXHardwareAdapter:
@@ -74,7 +75,10 @@ class PiperXHardwareAdapter:
 
         self.driver = str(arms_cfg.get("driver", "pyagxarm")).lower()
         self.pyagxarm_robot = str(arms_cfg.get("pyagxarm_robot", "piper_x"))
-        self.gripper_max_m = float(arms_cfg.get("gripper_max_width_m", 0.08))
+        self.pyagxarm_firmware = str(arms_cfg.get("pyagxarm_firmware", "default"))
+        self.can_interface_type = str(arms_cfg.get("can_interface_type", "socketcan"))
+        self.gripper_max_m = float(arms_cfg.get("gripper_max_width_m", 0.10))
+        self.gripper_force_n = max(0.5, min(3.0, float(arms_cfg.get("gripper_force_n", 1.0))))
 
         self.can_channels = {
             "left": str(arms_cfg.get("left", {}).get("can_interface", "can_left")),
@@ -88,7 +92,9 @@ class PiperXHardwareAdapter:
         self._lock = threading.RLock()
         self._connected = False
         self._enabled = {"left": False, "right": False}
+        self._estopped = {"left": False, "right": False}
         self._handles: dict[str, Any] = {}
+        self._effectors: dict[str, Any] = {}
         self._last_joints: dict[str, list[float]] = {
             "left": _default_home_joints("left"),
             "right": _default_home_joints("right"),
@@ -130,16 +136,43 @@ class PiperXHardwareAdapter:
             cfg_fn = getattr(pyAgxArm, "create_agx_arm_config", None)
             factory_cls = getattr(pyAgxArm, "AgxArmFactory", None)
             if cfg_fn is not None and factory_cls is not None:
-                arm_cfg = cfg_fn(robot=self.pyagxarm_robot, comm="can", channel=channel)
+                # Note: official pyAgxArm kwarg spelling is `firmeware_version`.
+                arm_cfg = cfg_fn(
+                    robot=self.pyagxarm_robot,
+                    comm="can",
+                    firmeware_version=self.pyagxarm_firmware,
+                    interface=self.can_interface_type,
+                    channel=channel,
+                )
                 arm = factory_cls.create_arm(arm_cfg)
             else:
                 raise RuntimeError("Incompatible pyAgxArm version: missing AgxArmFactory.create_arm")
+
             if hasattr(arm, "connect"):
                 arm.connect()
+
+            # Initialize AgxGripper effector once per arm instance (per pyAgxArm docs).
+            effector = None
+            if hasattr(arm, "init_effector") and hasattr(arm, "OPTIONS"):
+                try:
+                    effector_opt = arm.OPTIONS.EFFECTOR.AGX_GRIPPER
+                    effector = arm.init_effector(effector_opt)
+                except Exception as exc:
+                    logger.warning("Failed to init AgxGripper on %s arm: %s", side, exc)
+
+            enabled = True
             if hasattr(arm, "enable"):
-                arm.enable()
+                t0 = time.monotonic()
+                enabled = bool(arm.enable())
+                while not enabled and (time.monotonic() - t0) < 2.0:
+                    time.sleep(0.05)
+                    enabled = bool(arm.enable())
+
             self._handles[side] = arm
-            self._enabled[side] = True
+            if effector is not None:
+                self._effectors[side] = effector
+            self._enabled[side] = enabled
+            self._estopped[side] = False
 
     def _connect_piper_sdk(self) -> None:
         try:
@@ -163,6 +196,13 @@ class PiperXHardwareAdapter:
     def close(self) -> None:
         with self._lock:
             self.stop_all()
+            for side, handle in self._handles.items():
+                if self.driver == "pyagxarm" and hasattr(handle, "disconnect"):
+                    try:
+                        handle.disconnect()
+                    except Exception as exc:
+                        logger.warning("Failed to disconnect %s arm: %s", side, exc)
+            self._effectors.clear()
             self._handles.clear()
             self._connected = False
 
@@ -170,13 +210,25 @@ class PiperXHardwareAdapter:
         with self._lock:
             for side, handle in self._handles.items():
                 try:
-                    if self.driver == "pyagxarm" and hasattr(handle, "enable"):
-                        handle.enable()
+                    if self.driver == "pyagxarm":
+                        if self._estopped.get(side) and hasattr(handle, "reset"):
+                            handle.reset()
+                            time.sleep(0.05)
+                        enabled = True
+                        if hasattr(handle, "enable"):
+                            t0 = time.monotonic()
+                            enabled = bool(handle.enable())
+                            while not enabled and (time.monotonic() - t0) < 2.0:
+                                time.sleep(0.05)
+                                enabled = bool(handle.enable())
+                        self._enabled[side] = enabled
+                        self._estopped[side] = not enabled
                     elif self.driver == "piper_sdk":
                         handle.EmergencyStop(0x02)
                         handle.EnableArm(7)
                         handle.MotionCtrl_2(0x01, 0x01, 50, 0x00)
-                    self._enabled[side] = True
+                        self._enabled[side] = True
+                        self._estopped[side] = False
                 except Exception as exc:
                     logger.warning("Failed to enable %s arm: %s", side, exc)
 
@@ -185,12 +237,18 @@ class PiperXHardwareAdapter:
             for side, handle in self._handles.items():
                 try:
                     if self.driver == "pyagxarm":
-                        if hasattr(handle, "emergency_stop"):
+                        # Prefer damped electronic_emergency_stop() — disable()/reset() drops arms immediately!
+                        if hasattr(handle, "electronic_emergency_stop"):
+                            handle.electronic_emergency_stop()
+                            self._estopped[side] = True
+                        elif hasattr(handle, "emergency_stop"):
                             handle.emergency_stop()
+                            self._estopped[side] = True
                         elif hasattr(handle, "disable"):
                             handle.disable()
                     elif self.driver == "piper_sdk":
                         handle.EmergencyStop(0x01)
+                        self._estopped[side] = True
                 except Exception as exc:
                     logger.warning("Failed to stop %s arm: %s", side, exc)
                 self._enabled[side] = False
@@ -239,10 +297,19 @@ class PiperXHardwareAdapter:
                 joints = [float(v) for v in vals[:6]]
                 self._last_joints[side] = joints
 
-        if hasattr(arm, "get_gripper_status"):
+        effector = self._effectors.get(side)
+        if effector is not None and hasattr(effector, "get_gripper_status"):
+            gmsg = effector.get_gripper_status()
+            gdata = getattr(gmsg, "msg", gmsg)
+            val = getattr(gdata, "value", None)
+            mode = getattr(gdata, "mode", "width")
+            if val is not None and mode == "width":
+                gw = max(0.0, min(self.gripper_max_m, float(val)))
+                self._last_gripper_m[side] = gw
+        elif hasattr(arm, "get_gripper_status"):
             gmsg = arm.get_gripper_status()
             gdata = getattr(gmsg, "msg", gmsg)
-            width = getattr(gdata, "width", None)
+            width = getattr(gdata, "value", getattr(gdata, "width", None))
             if width is not None:
                 gw = max(0.0, min(self.gripper_max_m, float(width)))
                 self._last_gripper_m[side] = gw
@@ -360,10 +427,15 @@ class PiperXHardwareAdapter:
             if handle is None:
                 return
             if self.driver == "pyagxarm":
-                if hasattr(handle, "move_gripper"):
-                    handle.move_gripper(width=clamped, force=1.0)
+                effector = self._effectors.get(side)
+                if effector is not None and hasattr(effector, "move_gripper_m"):
+                    effector.move_gripper_m(value=clamped, force=self.gripper_force_n)
+                elif hasattr(handle, "move_gripper_m"):
+                    handle.move_gripper_m(value=clamped, force=self.gripper_force_n)
+                elif hasattr(handle, "move_gripper"):
+                    handle.move_gripper(width=clamped, force=self.gripper_force_n)
             elif self.driver == "piper_sdk":
-                handle.GripperCtrl(meters_to_um(clamped), 1000, 0x01, 0)
+                handle.GripperCtrl(meters_to_um(clamped), int(round(self.gripper_force_n * 1000.0)), 0x01, 0)
 
     def read_lift_height_m(self) -> float:
         with self._lock:

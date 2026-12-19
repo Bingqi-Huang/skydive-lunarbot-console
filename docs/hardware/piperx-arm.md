@@ -46,7 +46,7 @@
 | 供电 / 功耗 | DC 24V，综合 ≤ 30 W / 最大 ≤ 50 W | DC 24V，综合 ≤ 30 W / 最大 ≤ 50 W |
 | 安装方式 | 法兰防呆 + M3×14 沉头螺栓 + J6 XT30 | 同左 |
 
-> **与 `configs/robot.example.yaml` 的差异**：当前模板中 `arms.gripper_max_width_m: 0.08` 偏小（那是老款 70mm 夹爪/估算值），PiPER-X 大夹爪应改为 **`0.10`**（`shared/protocol/commands.py` 上限已支持 `0.10`）。
+> **与 `configs/robot.example.yaml` 的差异**：已将 `arms.gripper_max_width_m` 从 `0.08` 修正为 **`0.10`**（与 `shared/protocol/commands.py` 一致）。
 
 ---
 
@@ -54,7 +54,8 @@
 
 `piper_x` 的 Modified DH（Craig 约定：`Rot_x(α) · Trans_x(a) · Rot_z(θ + θ_offset) · Trans_z(d)`）参数在《PIPER X 用户手册(CN)》与 `pyAgxArm` (`ROBOT_MDH_PRESET["piper_x"]`) 中**完全一致**，且已在本会话中与 `agx_arm_urdf/piper_x/urdf/piper_x_description.urdf` 做过数值正向运动学核对（位置误差 **`0.26 mm`**，源自 `d6 = 0.03526 m` vs URDF `-0.035 m`；旋转误差 `1.2e-7`）。
 
-> **`robot_portal/kinematics/piperx_ik.py` 现状警告**：仓库当前 `PIPERX_MDH_PLACEHOLDER` 与 `PIPERX_JOINT_LIMITS_PLACEHOLDER` 实际是**标准版 PiPER** 的参数，与 PiPER-X **完全不同**，Phase 2 必须替换。
+> **状态**：官方 PiPER-X MDH、限位（J6 保守 `±165°`）和 `100 mm` 夹爪参数已写入 `robot_portal/kinematics/piperx_ik.py` 与 `configs/robot.example.yaml`。
+> **关键构型差异**：PiPER-X 为 **`Yaw(J1) - Pitch(J2) - Pitch(J3) - Pitch(J4) - Yaw(J5) - Roll(J6)`**，不同于标准 PiPER 的 `Yaw - Pitch - Pitch - Roll - Pitch - Roll`。因此 `J5 = 0` 时左右臂镜像对称；`J5 ≠ 0` 会令末端偏航旋转（同号会同向偏转）。
 
 ### 2.1 官方 PiPER-X MDH 表（单位：m / rad）
 

@@ -29,35 +29,32 @@
 
 ---
 
-## Coding 衔接：现有占位代码 vs 官方真实参数差异清单
+## Coding 衔接：参数对齐状态与待上机确认项
 
-对照当前仓库代码，进入 Phase 2 真机联调时必须修正或决策以下 5 项：
+基于最新合并的 `RealRobotBackend` / `PiperXHardwareAdapter` / `RosNavAdapter` / `PiperXKinematics`，以下硬件参数与 SDK 接口**已写入代码**（其余待实车上机确认）：
 
-1. **`robot_portal/kinematics/piperx_ik.py`（必改）**
-   - 当前 `PIPERX_MDH_PLACEHOLDER` 与 `PIPERX_JOINT_LIMITS_PLACEHOLDER` 实际是**标准版 PiPER** 的几何参数，**不是 PiPER-X**。
-   - 官方 PiPER-X 的 MDH、`J1~J6` 限位（`pyAgxArm` 与 `agx_arm_urdf` 一致，且与手册 `J6` 有 `±170° vs ±165°` 差异）见 [piperx-arm.md](piperx-arm.md#2-mdh-参数与-urdf-一致性校验)。
+1. **`robot_portal/kinematics/piperx_ik.py`（✅ 已更新为官方 PiPER-X 参数）**
+   - 已用官方 PiPER-X MDH、`J1~J6` 限位（J6 保守 `±165°`）替换原标准版 PiPER 占位常量，并保留 `PIPERX_DEFAULT_TCP_OFFSET_M = 0.1425` 常量（默认 `fk()` 仍返回法兰系以对齐 `get_flange_pose()`）。
+   - 已发现并修正运动学链差异：PiPER-X 为 **`Yaw(J1)-Pitch(J2)-Pitch(J3)-Pitch(J4)-Yaw(J5)-Roll(J6)`**（区别于标准 PiPER 的 `J4` roll / `J5` pitch），`home` / `stow` 预设已将 `J5` 归零以保持左右臂镜像对称，详见 [piperx-arm.md](piperx-arm.md#2-mdh-参数与-urdf-一致性校验)。
 
-2. **`configs/robot.example.yaml`（建议同步修改）**
-   - `arms.gripper_max_width_m` 当前为 `0.08`，PiPER-X 配的 100mm 两指大夹爪应为 **`0.10`**（`shared/protocol/commands.py` 的 `ArmGripperCommand.width_m` 上限已经是 `0.10`）。
-   - `base.max_vx_mps: 0.50` / `max_vy_mps: 0.35` / `max_wz_rps: 0.80` 均在 Ranger Mini 3.0 物理上限（`2.0 m/s`、`3.259 rad/s`；注意转向 >20° 时底盘 CAN 限速 `0.7 m/s`）以内，作为实验室安全默认值合理。
-   - `arms.left/right.z_floor_m` 与 `workspace_min/max` 必须按实车安装高度（以及后续接入的升降柱高度）重新标定。
-   - `network.portal_host` 在真实部署前需填入实测工控机静态 IP。
+2. **`configs/robot.example.yaml`（✅ 已更新默认参数）**
+   - `arms.gripper_max_width_m` 已改为 **`0.10`**（PiPER-X 大夹爪 100 mm），新增 `pyagxarm_firmware`、`can_interface_type`、`gripper_force_n`。
+   - 注释中的 `mdh` / `joint_limits` 示例已同步为官方 PiPER-X 数值，`ros.pointcloud_topic` 提示核对 Helios `/rslidar_points` vs `/velodyne_points`。
+   - **待实测**：`network.portal_host`（真实 IP）、`arms.left/right.z_floor_m` 与 `workspace_min/max`（需按实车安装高度标定）。
 
-3. **`robot_portal/backends/piperx_adapter.py`（两条接入路径）**
-   - **优先推荐 `pyAgxArm` 直连 SocketCAN**（`can_left` / `can_right`，`ArmModel.PIPER_X`，`init_effector(AGX_GRIPPER)`）：延迟最低、不依赖 ROS 版本、直接支持 `set_tcp_offset` / `fk()` / `get_arm_status()` / `move_j()` / `move_js()` / `electronic_emergency_stop()`。
-   - **备选 `agx_arm_ros`（ROS 2 Humble/Jazzy）**：通过 `/control/move_j`、`/control/move_js`、`/control/joint_states`、`/feedback/joint_states`、`/feedback/arm_status`（`DiagnosticArray`）接入。
-   - **关键安全差异**：`move_j` 有底层平滑；`move_js`（MIT 透传 `0xAD`）**无平滑无规划**，若采用 `joint_stream` 50 Hz 流式控制，必须在 `piperx_adapter.py` 侧做速度限幅与插值。此外**调用 `disable()` 或 `reset()` 会使机械臂立即坠落**，软急停应使用 `electronic_emergency_stop()`（阻尼缓降）。
-   - **TCP 偏移**：根据 `piper_x_with_gripper_description.xacro`，`flange_link` → `gripper_base`（`z=0.0045, yaw=+π/2`）→ 指尖（`z=0.138`），总偏移约 **`z = 0.1425 m`**（请实测校准）。
+3. **`robot_portal/backends/piperx_adapter.py`（✅ 已修复 `pyAgxArm` 关键 API）**
+   - 已修复：`firmeware_version` / `interface="socketcan"` 透传、`init_effector(AGX_GRIPPER)` 初始化、`effector.get_gripper_status().msg.value` 读取、`effector.move_gripper_m(value=..., force=...)` 控制、急停优先走阻尼 **`electronic_emergency_stop()`**（避免误跌落至 `disable()`），恢复时仅在急停状态后执行 `reset()` 再重试 `enable()`。
+   - 仍可按需扩展：若后续切到 `move_js`（MIT 透传 `0xAD`）高频流式控制，需自做单步 Δq 限幅与插值。
    - **与主臂遥操互斥**：控制台接管从臂前，**必须关闭双端 WiFi 遥操服务**（或拔掉主臂电源），否则主臂与 `robot_portal` 会同时抢占 CAN 控制帧导致甩臂震荡。
 
-4. **`robot_portal/backends/ros_nav_adapter.py`（先确认机载跑哪套导航栈）**
-   - **路线 A — Navis 导航系统桥接**：如果机载运行松灵商业 Navis（存在 `:9090` WS 与 `/apiUrl` HTTP），直接用 [navis-api.md](navis-api.md) 里的接口，无需侵入 ROS 依赖！特别注意：
+4. **`robot_portal/backends/ros_nav_adapter.py`（⏳ 待上机确认机载导航栈路线）**
+   - 当前实现为**路线 B — 开源 ROS 2 / ROS 1 标准话题桥接**（`/cmd_vel`、`/odom`、`/map`、`/scan` 或 `PointCloud2`、`/goal_pose`、`/plan`、`/battery_state`）。
+     - **重要坑**：在 `ranger_ros2` 中，`TwistCmdCallback` 看到 `linear.y != 0` 会切到 `MOTION_MODE_PARALLEL`（**忽略 `angular.z`**）；切模式期间 `mode_changing == true` 底盘不响应速度指令；且 `ranger_ros2` **目前没有 ROS service**（模式/驻车/清错只能走 CAN 或修改驱动）。详见 [ranger-mini-3.md](ranger-mini-3.md#4-ros-2-驱动ranger_ros2与源码行为要点)。
+   - **路线 A — Navis 导航系统桥接**：如果机载运行松灵商业 Navis（存在 `:9090` WS 与 `/apiUrl` HTTP），可新增 Navis 适配层调用 [navis-api.md](navis-api.md) 接口：
      - `/cmd_vel` **只在导航开启时生效**；探索/非导航态遥控必须发 `/run_management/virtual_joy`。
      - Navis 任务点角度字段 `theta` 是**度（deg）**，而本控制台 `NavGoalCommand.yaw` / `Pose2D.yaw` 是**弧度（rad）**，必须换算。
      - `/scan` 默认在 `compression: "cbor"` 下返回字节流，需按 CBOR 解码。
      - Navis WebSocket 要求定时发送 `ping` 心跳（文档多处写 3s/5s 超时，demo 每 1–2s 发一次）。
-   - **路线 B — 开源 ROS 2 导航栈（`ranger_ros2` + Cartographer / Nav2）**：如果机载是标准 ROS 2 Humble（见 `readme-2493(aloha).md` 与 `cobot_magic-2.0 导航用户手册`），直接订阅 `/odom`、`/map`、`/scan`、`/system_state`、`/motion_state`、`/battery_state`，发布 `/cmd_vel`、`/goal_pose`。
-     - **重要坑**：在 `ranger_ros2` 中，`TwistCmdCallback` 看到 `linear.y != 0` 会切到 `MOTION_MODE_PARALLEL`（**忽略 `angular.z`**）；切模式期间 `mode_changing == true` 底盘不响应速度指令；且 `ranger_ros2` **目前没有 ROS service**（模式/驻车/清错只能走 CAN 或修改驱动）。详见 [ranger-mini-3.md](ranger-mini-3.md#4-ros-2-驱动ranger_ros2与源码行为要点)。
 
 5. **关于 `assets/urdf/` 与 `assets/calibration/`**
    - 已有本地 CAD 模型位于仓库外 `技术资料/月球车技术资料/月球车-3D模型/`（SolidWorks / STEP），官方 PiPER-X URDF 仓库为 `agilexrobotics/agx_arm_urdf`。

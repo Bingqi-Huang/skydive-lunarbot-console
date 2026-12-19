@@ -101,7 +101,7 @@ class MockRobotBackend(RobotBackend):
             max_m=float(lift_cfg.get("max_height_m", 0.5)),
         )
 
-        self._gripper_max_m = float(config.get("arms", {}).get("gripper_max_width_m", 0.08))
+        self._gripper_max_m = float(config.get("arms", {}).get("gripper_max_width_m", 0.10))
         self._ori_flex_rad = math.radians(float(config.get("arms", {}).get("ori_flex_deg", 15.0)))
         self._arms: dict[str, ArmState] = {
             "left": self._make_default_arm("left"),
@@ -129,7 +129,8 @@ class MockRobotBackend(RobotBackend):
 
     def _make_default_arm(self, side: str) -> ArmState:
         j1 = 0.55 if side == "left" else -0.55
-        q0 = np.array([j1, 1.45, -1.25, 0.0, 0.75, 0.0], dtype=float)
+        # Piper-X uses Yaw(J1)-Pitch(J2-4)-Yaw(J5)-Roll(J6); J5=0 keeps left/right mirror-symmetric.
+        q0 = np.array([j1, 1.45, -1.25, 0.0, 0.0, 0.0], dtype=float)
         pos, rot = self.kin.fk(q0)
         rx, ry, rz = R.from_matrix(rot).as_euler("xyz")
         pose = Pose6D(
@@ -706,7 +707,7 @@ class MockRobotBackend(RobotBackend):
             y_sign = 1.0 if side == "left" else -1.0
             if cmd.preset == "home":
                 j1 = 0.55 if side == "left" else -0.55
-                q_target = np.array([j1, 1.45, -1.25, 0.0, 0.75, 0.0], dtype=float)
+                q_target = np.array([j1, 1.45, -1.25, 0.0, 0.0, 0.0], dtype=float)
                 p_fk, r_fk = self.kin.fk(q_target)
                 rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
                 pose = Pose6D(
@@ -718,8 +719,8 @@ class MockRobotBackend(RobotBackend):
                     yaw=round(float(rz), 4),
                 )
             elif cmd.preset == "stow":
-                j1 = 0.85 if side == "left" else -0.85
-                q_target = np.array([j1, 0.80, -1.75, 0.0, 0.60, 0.0], dtype=float)
+                j1 = 0.65 if side == "left" else -0.65
+                q_target = np.array([j1, 0.80, -1.10, 0.0, 0.0, 0.0], dtype=float)
                 p_fk, r_fk = self.kin.fk(q_target)
                 rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
                 pose = Pose6D(

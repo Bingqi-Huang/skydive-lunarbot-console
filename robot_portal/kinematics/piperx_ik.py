@@ -8,9 +8,13 @@ Design notes (adapted from Show-Harness's hardware findings on AgileX arms):
   attempts exact 6-DoF solve first, and if unreachable falls back to a position-exact solve
   with orientation deviation clamped to ``ori_flex_rad``.
 
-NOTE: Default MDH parameters below are PLACEHOLDER values derived from standard Piper geometry.
-Once the official PiperX URDF / pyAgxArm MDH preset is provided in ``assets/urdf/piperx/``,
-update ``PIPERX_MDH_PLACEHOLDER`` or pass custom parameters via config.
+NOTE: Default MDH parameters and joint limits below match the official AgileX
+Piper-X manual (V1.1.0), ``pyAgxArm`` (``ROBOT_MDH_PRESET["piper_x"]``), and
+``agx_arm_urdf/piper_x/urdf/piper_x_description.urdf`` (verified FK agreement
+within 0.26 mm; J6 conservatively clamped to ±165° per manual vs ±170° in URDF/SDK).
+Unlike standard Piper (Yaw-Pitch-Pitch-Roll-Pitch-Roll), Piper-X uses a
+Yaw(J1)-Pitch(J2)-Pitch(J3)-Pitch(J4)-Yaw(J5)-Roll(J6) kinematic chain.
+Override via ``arms.mdh`` / ``arms.joint_limits`` in config if recalibrated.
 """
 
 from __future__ import annotations
@@ -24,27 +28,46 @@ from scipy.spatial.transform import Rotation as R
 
 DOF = 6
 
-# Placeholder MDH parameters (meters / radians) — replace with verified PiperX URDF/MDH in Phase 2.
-PIPERX_MDH_PLACEHOLDER = {
-    "a": np.array([0.0, 0.0, 0.28503, -0.02198, 0.0, 0.0], dtype=float),
-    "alpha": np.array([0.0, -math.pi / 2, 0.0, math.pi / 2, -math.pi / 2, math.pi / 2], dtype=float),
+# Official Piper-X Modified DH parameters (meters / radians, Craig convention).
+# FK matches agx_arm_urdf/piper_x/urdf/piper_x_description.urdf to 0.26 mm.
+PIPERX_MDH = {
+    "a": np.array([0.0, 0.0, 0.28503, 0.27364, 0.07466, 0.0], dtype=float),
+    "alpha": np.array([0.0, math.pi / 2, 0.0, 0.0, -math.pi / 2, math.pi / 2], dtype=float),
     "theta_offset": np.array(
-        [0.0, -math.radians(172.22), -math.radians(102.78), 0.0, 0.0, 0.0], dtype=float
+        [
+            math.pi,
+            math.radians(7.78),
+            math.radians(162.61),
+            math.radians(4.62),
+            math.pi / 2,
+            0.0,
+        ],
+        dtype=float,
     ),
-    "d": np.array([0.123, 0.0, 0.0, 0.25075, 0.0, 0.091], dtype=float),
+    "d": np.array([0.123, 0.0, 0.0, 0.0, 0.0, 0.03526], dtype=float),
 }
 
-PIPERX_JOINT_LIMITS_PLACEHOLDER = np.array(
+# Official Piper-X joint limits (rad): J1-J5 per pyAgxArm/URDF, J6 conservative ±165° per manual.
+# Verify actual firmware limits on hardware via CAN 0x472/0x473 or get_joint_angle_vel_limits().
+PIPERX_JOINT_LIMITS = np.array(
     [
-        [-2.6179, 2.6179],
-        [0.0, 3.14],
-        [-2.967, 0.0],
-        [-1.745, 1.745],
-        [-1.22, 1.22],
-        [-2.0944, 2.0944],
+        [-2.617994, 2.617994],  # J1: ±150°
+        [0.0, 3.141593],        # J2: 0° ~ 180°
+        [-2.967060, 0.0],       # J3: -170° ~ 0°
+        [-1.553344, 1.553344],  # J4: ±89°
+        [-1.553344, 1.553344],  # J5: ±89°
+        [-2.879793, 2.879793],  # J6: ±165° (URDF/SDK allows ±170°)
     ],
     dtype=float,
 )
+
+# Flange -> AgxGripper fingertip reference offset (0.0045 + 0.138 m) from xacro.
+# Kept separate so fk() matches get_flange_pose() unless TCP offset is explicitly enabled.
+PIPERX_DEFAULT_TCP_OFFSET_M = 0.1425
+
+# Backward-compatible aliases
+PIPERX_MDH_PLACEHOLDER = PIPERX_MDH
+PIPERX_JOINT_LIMITS_PLACEHOLDER = PIPERX_JOINT_LIMITS
 
 
 def _mdh_transform(a: float, alpha: float, d: float, theta: float) -> np.ndarray:
@@ -89,14 +112,14 @@ class PiperXKinematics:
         joint_limits: Optional[np.ndarray] = None,
         margin_rad: float = math.radians(0.5),
     ) -> None:
-        params = mdh or PIPERX_MDH_PLACEHOLDER
+        params = mdh or PIPERX_MDH
         self._a = np.asarray(params["a"], dtype=float)
         self._alpha = np.asarray(params["alpha"], dtype=float)
         self._theta_offset = np.asarray(params["theta_offset"], dtype=float)
         self._d = np.asarray(params["d"], dtype=float)
 
         limits = np.asarray(
-            joint_limits if joint_limits is not None else PIPERX_JOINT_LIMITS_PLACEHOLDER,
+            joint_limits if joint_limits is not None else PIPERX_JOINT_LIMITS,
             dtype=float,
         )
         self._q_min = limits[:, 0] + margin_rad

@@ -351,3 +351,144 @@ def test_real_backend_portal_and_console_fastapi_smoke(tmp_path: Path) -> None:
             json={"name": "real_workbench", "mode": "camera_click", "camera_id": "scene", "u": 0.5, "v": 0.5},
         ).json()
         assert lm["name"] == "real_workbench"
+
+
+def test_pyagxarm_adapter_uses_official_effector_and_damped_estop(monkeypatch) -> None:
+    import sys
+    import types
+    from types import SimpleNamespace
+
+    created: dict[str, dict] = {}
+    calls: dict[str, list] = {}
+
+    class FakeEffector:
+        def __init__(self, side: str) -> None:
+            self.side = side
+            self.width_m = 0.06
+
+        def get_gripper_status(self):
+            return SimpleNamespace(msg=SimpleNamespace(value=self.width_m, mode="width", force=1.0))
+
+        def move_gripper_m(self, value: float = 0.0, force: float = 1.0) -> None:
+            calls.setdefault("move_gripper_m", []).append((self.side, value, force))
+            self.width_m = value
+
+    class FakeArm:
+        OPTIONS = SimpleNamespace(EFFECTOR=SimpleNamespace(AGX_GRIPPER="agx_gripper"))
+
+        def __init__(self, cfg: dict) -> None:
+            self.cfg = cfg
+            self.side = cfg["channel"]
+            self.effector = FakeEffector(self.side)
+            self._connected = False
+            self._enabled = False
+
+        def connect(self) -> None:
+            self._connected = True
+
+        def disconnect(self) -> None:
+            calls.setdefault("disconnect", []).append(self.side)
+            self._connected = False
+
+        def init_effector(self, effector_type: str):
+            calls.setdefault("init_effector", []).append((self.side, effector_type))
+            return self.effector
+
+        def enable(self) -> bool:
+            calls.setdefault("enable", []).append(self.side)
+            self._enabled = True
+            return True
+
+        def reset(self) -> None:
+            calls.setdefault("reset", []).append(self.side)
+            self._enabled = False
+
+        def electronic_emergency_stop(self) -> None:
+            calls.setdefault("electronic_emergency_stop", []).append(self.side)
+            self._enabled = False
+
+        def disable(self) -> None:
+            raise AssertionError("Must use electronic_emergency_stop() rather than dropping arm via disable()")
+
+        def get_joint_angles(self):
+            return SimpleNamespace(msg=[0.55 if "left" in self.side else -0.55, 1.45, -1.25, 0.0, 0.0, 0.0])
+
+        def get_flange_pose(self):
+            return SimpleNamespace(msg=[0.33, 0.20 if "left" in self.side else -0.20, 0.39, 0.0, 0.0, 0.0])
+
+    fake_mod = types.ModuleType("pyAgxArm")
+
+    def create_agx_arm_config(robot, comm="can", firmeware_version="default", interface="socketcan", channel="can0"):
+        cfg = {
+            "robot": robot,
+            "comm": comm,
+            "firmeware_version": firmeware_version,
+            "interface": interface,
+            "channel": channel,
+        }
+        created[channel] = cfg
+        return cfg
+
+    class FakeFactory:
+        @staticmethod
+        def create_arm(cfg):
+            return FakeArm(cfg)
+
+    fake_mod.create_agx_arm_config = create_agx_arm_config
+    fake_mod.AgxArmFactory = FakeFactory
+    monkeypatch.setitem(sys.modules, "pyAgxArm", fake_mod)
+
+    cfg = _make_real_cfg()
+    adapter = PiperXHardwareAdapter(cfg)
+    assert adapter.gripper_max_m == 0.10
+    adapter.connect()
+
+    assert created["can_left"]["robot"] == "piper_x"
+    assert created["can_left"]["firmeware_version"] == "default"
+    assert created["can_left"]["interface"] == "socketcan"
+    assert ("can_left", "agx_gripper") in calls["init_effector"]
+    assert ("can_right", "agx_gripper") in calls["init_effector"]
+
+    # Gripper uses 0-100 mm via effector.move_gripper_m & reads .msg.value
+    adapter.set_gripper("left", 0.10)
+    assert calls["move_gripper_m"][-1] == ("can_left", 0.10, 1.0)
+    snap = adapter.read_arm_state("left")
+    assert snap.gripper_width_m == 0.10 and snap.enabled is True
+
+    # E-Stop calls damped electronic_emergency_stop(), never disable()
+    adapter.stop_all()
+    assert set(calls["electronic_emergency_stop"]) == {"can_left", "can_right"}
+
+    # Re-enable after estop resets before enabling
+    adapter.enable_all()
+    assert set(calls["reset"]) == {"can_left", "can_right"}
+    assert adapter.read_arm_state("left").enabled is True
+
+    adapter.close()
+    assert set(calls["disconnect"]) == {"can_left", "can_right"}
+
+
+def test_official_piperx_presets_mirror_symmetric_and_in_workspace() -> None:
+    cfg = _make_real_cfg()
+    ros = FakeRosAdapter(cfg)
+    arms = FakePiperXAdapter(cfg, ros_adapter=ros)
+    backend = RealRobotBackend(cfg, ros_adapter=ros, arm_adapter=arms)
+    backend.start()
+
+    home_t = backend.get_telemetry()
+    assert abs(home_t.left_arm.end_pose.x - home_t.right_arm.end_pose.x) < 1e-3
+    assert abs(home_t.left_arm.end_pose.y + home_t.right_arm.end_pose.y) < 1e-3
+    assert abs(home_t.left_arm.end_pose.z - home_t.right_arm.end_pose.z) < 1e-3
+    assert abs(home_t.left_arm.end_pose.x - 0.3299) < 2e-3
+
+    # Stow preset stays inside left/right workspace bounds with safe clearance
+    backend.handle_command(CommandEnvelope(request_id="stow", payload=ArmPresetCommand(arm="both", preset="stow")))
+    stow_t = backend.get_telemetry()
+    for side, arm_state in (("left", stow_t.left_arm), ("right", stow_t.right_arm)):
+        ws_min = cfg["arms"][side]["workspace_min"]
+        ws_max = cfg["arms"][side]["workspace_max"]
+        assert ws_min[0] <= arm_state.end_pose.x <= ws_max[0]
+        assert ws_min[1] <= arm_state.end_pose.y <= ws_max[1]
+        assert ws_min[2] <= arm_state.end_pose.z <= ws_max[2]
+    assert stow_t.safety.dual_arm_gap_m > cfg["safety"]["dual_arm_min_gap_m"]
+    backend.close()
