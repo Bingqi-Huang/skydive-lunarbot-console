@@ -10,9 +10,9 @@ A web console for an AgileX Ranger Mini + lift + dual PiperX mobile manipulator,
 
 控制台针对人类直觉操作与 Skydive（Computer Use 看图交互）共同设计，核心原则是连续响应、低延迟与零歧义：
 
-- **纯连续四轮全向底盘控制（4WIS）**：去掉离散单步，只保留按住持续发送、松手即停的连续速度矢量控制；支持长按单个按钮或多键组合（如 `W+A+Q`）合成 `(vx, vy, wz)` 三自由度全向运动，提供慢 / 中 / 快三档速度与失焦/松手零速急停。
-- **双臂基座系六自由度微分运动学控制**：左右臂均基于各自机械臂 `Base` 坐标系进行连续微分速度控制（末端线速度 `X/Y/Z` 与角速度 `Roll/Pitch/Yaw`），按住按钮或启用分臂键盘接管即可按 20 Hz 持续求解 `step_differential_ik` 并下发平滑关节流；机械臂按动作类型采用暖灰（水平面）/ 浅黄（升降与 Z 轴）/ 浅橙（姿态旋转）莫兰迪色系区分，顶部栏常驻状态反馈，底部保留快速预设姿态与夹爪开合。
-- **Mock 与真机同构共享**：`MockRobotBackend` 与 `RealRobotBackend` 实现同一套 `RobotBackend` 抽象协议，共用完全相同的 `SafetyGuard` 硬安全围栏与 `PiperXKinematics` 运动学解算器。
+- **纯连续四轮全向底盘控制（4WIS）**：去掉离散单步，只保留按住持续发送、松手即停的连续速度矢量控制；支持长按单个按钮或多键组合（如 `W+A+Q`）合成 `(vx, vy, wz)` 三自由度全向运动，机载端按 Ranger Mini 3.0 真实轮位实时解算四轮独立转向角与滚动角（`wheel_steering_rad` / `wheel_spin_rad`）同步驱动 3D 模型。
+- **双臂基座系六自由度微分运动学 + 整机自碰撞拦截**：左右臂均基于各自机械臂 `Base` 坐标系进行连续微分速度控制（末端线速度 `X/Y/Z` 与角速度 `Roll/Pitch/Yaw`），按住按钮或启用分臂键盘接管即可按 20 Hz 持续求解 `step_differential_ik`；机载 `robot_portal` 权威执行 **IK 收敛性校验**（未收敛、超差或限位/奇异卡死一律拒绝并保持上一帧安全关节角）与 **基于 MuJoCo CPU 碰撞引擎的整机 3D 自碰撞检测**（拦截双臂互撞及与底盘、外壳、升降柱、激光雷达、胸口立柱/相机和地面的碰撞）。
+- **真实 3D 数字孪生与无 GPU 跨平台仿真**：前端内置基于 Three.js + 真实 CAD `lunarbot.glb` 的交互式三维数字孪生（Mock 与真机模式均可拖拽旋转查看四轮转向、双臂与夹爪运动并高亮自碰撞部件）；`MockRobotBackend` 使用 MuJoCo 渲染 12m×10m 实验室中的三路真实 3D 相机 RGB 与米制深度（支持 macOS 原生 CGL 与 Linux 无 GPU 软件渲染 `llvmpipe`/OSMesa 及纯 CPU 投影兜底，**零独立 GPU 依赖**）。
 
 整个系统分为两端。Mac 端零 ROS，只运行 `mac_console` 业务后端、浏览器控制台、语义地图与语音工具总线占位；机器人机载 Ubuntu 运行轻量 `robot_portal`，通过千兆网线向 Mac 提供 HTTP 与 WebSocket 服务，并将硬件驱动、SLAM/导航、激光避碰和逆解计算全部留在机载端。
 
@@ -74,11 +74,13 @@ shared/protocol/      双端共享的 Pydantic v2 通信协议（遥测、全向
 robot_portal/         机载边缘网关（Mock 与真机共同入口）
   main.py             FastAPI 服务：控制 WebSocket、MJPEG、按需深度、地图与急停（支持 mock / real）
   safety.py           看门狗、8 方向雷达速度投影限幅、z_floor、双臂防碰与位姿发散重同步
-  kinematics/         PiperX 6-DoF MDH 正逆解、step_differential_ik 微分运动学与有界姿态松弛
+  kinematics/         PiperX 6-DoF MDH 严格正逆解、4WIS 四轮运动学与基于 MuJoCo CPU 的整机 3D 自碰撞检测
   backends/
     base.py           统一后端契约 RobotBackend
-    mock_backend.py   12m×10m 室内实验室高频仿真后端
-    real_backend.py   真机后端：与 Mock 完全同构的安全检查、20Hz 全向底盘与双臂微分闭环
+    mujoco_env.py     macOS (CGL) / Linux (CPU Mesa llvmpipe / OSMesa / EGL) 无 GPU 渲染环境配置
+    mujoco_sim.py     线程安全的 MuJoCo 3D 实验室相机渲染器（含零 OpenGL 纯 CPU 投影兜底）
+    mock_backend.py   12m×10m 室内实验室 3D MuJoCo 仿真后端（真实四轮转向 + 整机自碰撞/IK 拒绝）
+    real_backend.py   真机后端：与 Mock 完全同构的安全检查、整机自碰撞拦截与双臂微分闭环
     ros_nav_adapter.py ROS 2 (rclpy) / ROS 1 (rospy) 适配（TF、Odom、Map、Scan/PointCloud2、RGB-D、Nav）
     piperx_adapter.py 双臂 SocketCAN (pyAgxArm / piper_sdk / piper_ros) 与升降柱适配
 mac_console/          Mac 端零 ROS 编排后端：动作状态锁、快速指令透传、语义地图、视频代理与语音总线
@@ -120,7 +122,7 @@ uv run pytest -v
 cd web && npm run build
 ```
 
-16 项自动化测试覆盖通信协议、看门狗与雷达分量限幅、双臂安全约束、PiperX 微分与有界逆解、ROS 占据栅格/点云/深度转换、`RealRobotBackend` 完整指令与保护闭环（基于注入式假驱动验证，物理真机硬件待实机接入后联调）、语义反投影以及 FastAPI 端到端接口。
+23 项自动化测试覆盖通信协议、看门狗与雷达分量限幅、4WIS 四轮转向与轮速积分、PiperX 严格 IK 拒绝与微分奇异/限位保护、基于 MuJoCo CPU 的整机 3D 自碰撞拦截（Mock 与真机后端同测）、MuJoCo 3D RGB/深度与 `lunarbot.glb` 静态服务（含纯 CPU Mesa 与零 OpenGL 兜底模式）、ROS 传感器转换、语义反投影以及 FastAPI 端到端接口。
 
 ## 参考
 

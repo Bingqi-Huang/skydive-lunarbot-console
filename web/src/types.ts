@@ -24,6 +24,14 @@ export interface ArmDeltaFeedback {
   note: string;
 }
 
+export type IkStatus =
+  | "ok"
+  | "relaxed"
+  | "singularity"
+  | "limit"
+  | "rejected_ik"
+  | "rejected_collision";
+
 export interface ArmState {
   side: "left" | "right";
   enabled: boolean;
@@ -33,6 +41,7 @@ export interface ArmState {
   gripper_width_m: number;
   gripper_pct: number;
   deg_from_down: number;
+  ik_status?: IkStatus;
   warning: string | null;
   last_delta: ArmDeltaFeedback;
 }
@@ -52,6 +61,8 @@ export interface TelemetryFrame {
     vy: number;
     wz: number;
     steering_mode: "idle" | "holonomic" | "omni" | "spin";
+    wheel_steering_rad?: number[];
+    wheel_spin_rad?: number[];
   };
   lidar: {
     sectors_m: number[];
@@ -78,6 +89,9 @@ export interface TelemetryFrame {
     watchdog_tripped: boolean;
     dual_arm_gap_m: number;
     gap_warn: boolean;
+    self_collision_active?: boolean;
+    collision_pairs?: string[];
+    ik_error_active?: boolean;
     active_warnings: string[];
   };
 }

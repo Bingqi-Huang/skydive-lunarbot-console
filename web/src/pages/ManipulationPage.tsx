@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CameraPanel } from "../components/CameraPanel";
+import { RobotViewport3D } from "../components/RobotViewport3D";
 import { Field, KV, Panel, Segmented } from "../components/ui";
 import type { RobotConsoleClient } from "../store/robotStore";
 import type { ArmState } from "../types";
@@ -452,7 +453,15 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
         />
         <KV label="夹爪朝下偏角" value={arm ? `${arm.deg_from_down.toFixed(1)}°` : "—"} />
       </div>
-      {arm?.warning && <p className="note note-warn">{arm.warning}</p>}
+      {arm?.warning && (
+        <p
+          className={`note ${
+            arm.ik_status === "rejected_collision" || arm.ik_status === "rejected_ik" ? "note-danger" : "note-warn"
+          }`}
+        >
+          {arm.warning}
+        </p>
+      )}
     </Panel>
   );
 };
@@ -477,14 +486,21 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
       />
 
       <div className="column">
-        <CameraPanel
-          cameraId="scene"
-          title="中央场景相机"
-          subtitle="双臂工作区"
-          showDepthToggle
-          onQueryDepth={queryDepth}
-          className="cam-scene-main"
-        />
+        <div className="stage-top-split cam-scene-main">
+          <CameraPanel
+            cameraId="scene"
+            title="中央场景相机"
+            subtitle="双臂工作区"
+            showDepthToggle
+            onQueryDepth={queryDepth}
+          />
+          <RobotViewport3D
+            telemetry={telemetry}
+            title="双臂三维模型"
+            subtitle="实时关节同步 · 自碰撞高亮"
+            defaultPreset="arms"
+          />
+        </div>
         <div className="wrist-row">
           <CameraPanel cameraId="left_wrist" title="左腕相机" showDepthToggle onQueryDepth={queryDepth} />
           <CameraPanel cameraId="right_wrist" title="右腕相机" showDepthToggle onQueryDepth={queryDepth} />

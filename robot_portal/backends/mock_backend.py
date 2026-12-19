@@ -20,7 +20,12 @@ import numpy as np
 from scipy.spatial.transform import Rotation as R
 
 from robot_portal.backends.base import RobotBackend
-from robot_portal.kinematics import PiperXKinematics
+from robot_portal.backends.mujoco_sim import MuJoCoMockRenderer, build_visual_state
+from robot_portal.kinematics import (
+    FourWheelSteeringKinematics,
+    PiperXKinematics,
+    WholeBodyCollisionChecker,
+)
 from robot_portal.safety import SafetyGuard
 from shared.protocol import (
     ActionReceipt,
@@ -71,6 +76,10 @@ class MockRobotBackend(RobotBackend):
         self.config = config
         self.safety = SafetyGuard(config)
         self.kin = PiperXKinematics.from_config(config)
+        self._wheel_kin = FourWheelSteeringKinematics()
+        self._collision = WholeBodyCollisionChecker()
+        self._mujoco_renderer = MuJoCoMockRenderer()
+        self._collision_pairs: list[str] = []
         self._lock = threading.RLock()
 
         # --- Occupancy Map (12m x 10m @ 0.05 m/px -> 240 x 200) ---
@@ -84,8 +93,10 @@ class MockRobotBackend(RobotBackend):
         self._map_png_cache = self._encode_map_png()
 
         # --- Base & Nav State ---
+        # Start 0.65 m in front of the central workbench (free of 0.45 m LiDAR stop limit)
+        # so onboard cameras immediately see the 3D workbench & props on launch.
         self._robot_mode: str = "mapping"
-        self._base = BaseState(pose=Pose2D(x=-2.2, y=-1.5, yaw=0.15), steering_mode="idle")
+        self._base = BaseState(pose=Pose2D(x=-1.25, y=0.10, yaw=0.0), steering_mode="idle")
         self._vel_cmd_expire_mono: float = 0.0
         self._nav = NavState(status="idle")
         self._nav_waypoints: list[tuple[float, float]] = []
@@ -275,6 +286,24 @@ class MockRobotBackend(RobotBackend):
         self._base.pose.yaw = round(nyaw, 4)
         return moved
 
+    def close(self) -> None:
+        self._mujoco_renderer.close()
+
+    def _visual_state(self):
+        return build_visual_state(
+            base_x=self._base.pose.x,
+            base_y=self._base.pose.y,
+            base_yaw=self._base.pose.yaw,
+            wheel_steering_rad=self._base.wheel_steering_rad,
+            wheel_spin_rad=self._base.wheel_spin_rad,
+            lift_height_m=self._lift.height_m,
+            left_q=self._arms["left"].joints_rad,
+            right_q=self._arms["right"].joints_rad,
+            left_gripper_m=self._arms["left"].gripper_width_m,
+            right_gripper_m=self._arms["right"].gripper_width_m,
+            estop_active=self.safety.estop_active,
+        )
+
     def _clear_arm_twists(self) -> None:
         for side in ("left", "right"):
             self._arm_twists[side] = (np.zeros(6, dtype=float), 0.0)
@@ -287,7 +316,8 @@ class MockRobotBackend(RobotBackend):
             arm.tcp_vel_base = [0.0] * 6
             return
 
-        other = self._arms["right" if side == "left" else "left"]
+        other_side = "right" if side == "left" else "left"
+        other = self._arms[other_side]
         cur = arm.end_pose
         cand = Pose6D(
             x=cur.x + float(twist[0]) * dt,
@@ -309,10 +339,38 @@ class MockRobotBackend(RobotBackend):
         eff_twist = np.concatenate([eff_v, twist[3:]])
         if float(np.linalg.norm(eff_twist)) <= 1e-6:
             arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "limit"
             arm.warning = guard.warning or arm.warning
             return
 
-        diff = self.kin.step_differential_ik(np.asarray(arm.joints_rad, dtype=float), eff_twist, dt)
+        q_cur = np.asarray(arm.joints_rad, dtype=float)
+        diff = self.kin.step_differential_ik(q_cur, eff_twist, dt)
+        if diff.rejected:
+            arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "rejected_ik"
+            arm.warning = diff.reject_reason or "微分 IK 求解失败，已拒绝移动"
+            self._last_action_summary = f"{'左臂' if side == 'left' else '右臂'}拒绝：{arm.warning}"
+            return
+
+        col = self._collision.check_motion(
+            side=side,
+            q_start=q_cur,
+            q_end=diff.joints_rad,
+            other_q=other.joints_rad,
+            lift_height_m=self._lift.height_m,
+            left_gripper_m=self._arms["left"].gripper_width_m,
+            right_gripper_m=self._arms["right"].gripper_width_m,
+            steps=3,
+            steering_rad=self._base.wheel_steering_rad,
+        )
+        if col.in_collision:
+            arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "rejected_collision"
+            arm.warning = f"整机自碰撞已拦截：{col.summary}"
+            self._collision_pairs = col.colliding_pairs
+            self._last_action_summary = f"{'左臂' if side == 'left' else '右臂'}自碰撞拦截：{col.summary}"
+            return
+
         rx, ry, rz = R.from_matrix(diff.rot_achieved).as_euler("xyz")
         next_pose = Pose6D(
             x=round(float(diff.pos_achieved[0]), 4),
@@ -331,8 +389,8 @@ class MockRobotBackend(RobotBackend):
             warnings.append("已达关节限位")
 
         if post_guard.clamped and post_guard.pose == cur:
-            # Post-IK step would violate z_floor or dual-arm gap; hold current joints
             arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "limit"
             arm.warning = "；".join(dict.fromkeys(warnings)) or None
             return
 
@@ -340,7 +398,10 @@ class MockRobotBackend(RobotBackend):
         arm.end_pose = next_pose
         arm.deg_from_down = _pose_deg_from_down(next_pose)
         arm.tcp_vel_base = [round(float(v), 4) for v in eff_twist]
+        arm.ik_status = "singularity" if diff.singularity_damped else ("limit" if diff.limit_clamped else "ok")
         arm.warning = "；".join(dict.fromkeys(warnings)) or None
+        if other.ik_status != "rejected_collision":
+            self._collision_pairs = []
         arm.last_delta = ArmDeltaFeedback(
             dx_mm=round((next_pose.x - cur.x) * 1000.0, 1),
             dy_mm=round((next_pose.y - cur.y) * 1000.0, 1),
@@ -384,6 +445,11 @@ class MockRobotBackend(RobotBackend):
             else:
                 self._base.vx = self._base.vy = self._base.wz = 0.0
                 self._base.steering_mode = "idle"
+
+            # Sync exact 4WIS steering forks & wheel rolling angles for 3D model
+            wstate = self._wheel_kin.step(self._base.vx, self._base.vy, self._base.wz, dt)
+            self._base.wheel_steering_rad = wstate.steering_rad
+            self._base.wheel_spin_rad = wstate.spin_rad
 
             # 2. Continuous differential kinematics for both arms independently
             for side in ("left", "right"):
@@ -645,18 +711,72 @@ class MockRobotBackend(RobotBackend):
 
         guard = self.safety.guard_arm_target(cmd.arm, arm.end_pose, target, other.end_pose)
         rot_tgt = R.from_euler("xyz", [guard.pose.roll, guard.pose.pitch, guard.pose.yaw]).as_matrix()
+        q_cur = np.asarray(arm.joints_rad, dtype=float)
         ik = self.kin.ik_bounded(
             np.array([guard.pose.x, guard.pose.y, guard.pose.z]),
             rot_tgt,
-            np.asarray(arm.joints_rad, dtype=float),
+            q_cur,
             self._ori_flex_rad,
         )
 
+        side_cn = "左臂" if cmd.arm == "left" else "右臂"
+        if not ik.converged:
+            arm.ik_status = "rejected_ik"
+            arm.warning = f"IK 求解失败已拒绝：{ik.reject_reason or '目标不可达'}"
+            self._last_action_summary = f"{side_cn}{arm.warning}"
+            return ActionReceipt(
+                request_id=req_id,
+                ok=False,
+                cmd=cmd.cmd,
+                message=arm.warning,
+                clamped=True,
+                details={"pos_err_m": round(ik.pos_err_m, 4), "ori_err_rad": round(ik.ori_err_rad, 4)},
+            )
+
+        col = self._collision.check_motion(
+            side=cmd.arm,
+            q_start=q_cur,
+            q_end=ik.joints_rad,
+            other_q=other.joints_rad,
+            lift_height_m=self._lift.height_m,
+            left_gripper_m=self._arms["left"].gripper_width_m,
+            right_gripper_m=self._arms["right"].gripper_width_m,
+            steps=5,
+            steering_rad=self._base.wheel_steering_rad,
+        )
+        if col.in_collision:
+            arm.ik_status = "rejected_collision"
+            arm.warning = f"整机自碰撞已拒绝：{col.summary}"
+            self._collision_pairs = col.colliding_pairs
+            self._last_action_summary = f"{side_cn}{arm.warning}"
+            return ActionReceipt(
+                request_id=req_id,
+                ok=False,
+                cmd=cmd.cmd,
+                message=arm.warning,
+                clamped=True,
+                details={"collision_pairs": col.colliding_pairs},
+            )
+
+        p_ach, r_ach = self.kin.fk(ik.joints_rad)
+        rx, ry, rz = R.from_matrix(r_ach).as_euler("xyz")
+        ach_pose = Pose6D(
+            x=round(float(p_ach[0]), 4),
+            y=round(float(p_ach[1]), 4),
+            z=round(float(p_ach[2]), 4),
+            roll=round(float(rx), 4),
+            pitch=round(float(ry), 4),
+            yaw=round(float(rz), 4),
+        )
+
         prev = arm.end_pose.model_copy()
-        arm.end_pose = guard.pose
+        arm.end_pose = ach_pose
         arm.joints_rad = [round(float(v), 4) for v in ik.joints_rad]
-        arm.deg_from_down = _pose_deg_from_down(guard.pose)
+        arm.deg_from_down = _pose_deg_from_down(ach_pose)
+        arm.ik_status = "relaxed" if ik.relaxed else "ok"
         arm.warning = guard.warning or ("姿态已按有界松弛求解" if ik.relaxed else None)
+        if other.ik_status != "rejected_collision":
+            self._collision_pairs = []
         arm.last_delta = ArmDeltaFeedback(
             dx_mm=round((arm.end_pose.x - prev.x) * 1000.0, 1),
             dy_mm=round((arm.end_pose.y - prev.y) * 1000.0, 1),
@@ -666,7 +786,6 @@ class MockRobotBackend(RobotBackend):
         )
         self._arm_setpoints[cmd.arm] = arm.end_pose.model_copy()
 
-        side_cn = "左臂" if cmd.arm == "left" else "右臂"
         msg = (
             f"{side_cn} Δ({arm.last_delta.dx_mm:+.0f}, {arm.last_delta.dy_mm:+.0f}, {arm.last_delta.dz_mm:+.0f})mm"
             + (f" · {guard.warning}" if guard.warning else "")
@@ -704,88 +823,81 @@ class MockRobotBackend(RobotBackend):
         sides = ("left", "right") if cmd.arm == "both" else (cmd.arm,)
         for side in sides:
             arm = self._arms[side]
+            other = self._arms["right" if side == "left" else "left"]
+            side_cn = "左臂" if side == "left" else "右臂"
+            q_cur = np.asarray(arm.joints_rad, dtype=float)
             y_sign = 1.0 if side == "left" else -1.0
             if cmd.preset == "home":
                 j1 = 0.55 if side == "left" else -0.55
                 q_target = np.array([j1, 1.45, -1.25, 0.0, 0.0, 0.0], dtype=float)
-                p_fk, r_fk = self.kin.fk(q_target)
-                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
-                pose = Pose6D(
-                    x=round(float(p_fk[0]), 4),
-                    y=round(float(p_fk[1]), 4),
-                    z=round(float(p_fk[2]), 4),
-                    roll=round(float(rx), 4),
-                    pitch=round(float(ry), 4),
-                    yaw=round(float(rz), 4),
-                )
             elif cmd.preset == "stow":
                 j1 = 0.65 if side == "left" else -0.65
                 q_target = np.array([j1, 0.80, -1.10, 0.0, 0.0, 0.0], dtype=float)
-                p_fk, r_fk = self.kin.fk(q_target)
-                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
-                pose = Pose6D(
-                    x=round(float(p_fk[0]), 4),
-                    y=round(float(p_fk[1]), 4),
-                    z=round(float(p_fk[2]), 4),
-                    roll=round(float(rx), 4),
-                    pitch=round(float(ry), 4),
-                    yaw=round(float(rz), 4),
-                )
             elif cmd.preset == "top_down":
-                pose = Pose6D(x=0.32, y=0.16 * y_sign, z=0.25, roll=math.pi, pitch=0.0, yaw=0.0)
-                rot_tgt = R.from_euler("xyz", [pose.roll, pose.pitch, pose.yaw]).as_matrix()
-                ik = self.kin.ik_bounded(
-                    np.array([pose.x, pose.y, pose.z]),
-                    rot_tgt,
-                    np.asarray(arm.joints_rad, dtype=float),
-                    self._ori_flex_rad,
-                )
-                q_target = ik.joints_rad
-                p_fk, r_fk = self.kin.fk(q_target)
-                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
-                pose = Pose6D(
-                    x=round(float(p_fk[0]), 4),
-                    y=round(float(p_fk[1]), 4),
-                    z=round(float(p_fk[2]), 4),
-                    roll=round(float(rx), 4),
-                    pitch=round(float(ry), 4),
-                    yaw=round(float(rz), 4),
-                )
+                # Native Piper-X downward pre-grasp pose (verified reachable & collision-free)
+                j1 = 0.12 if side == "left" else -0.12
+                q_target = np.array([j1, 1.25, -1.25, 1.35, 0.0, 0.0], dtype=float)
             else:  # lift_test (+5 cm)
-                pose = arm.end_pose.model_copy()
-                pose.z = min(0.65, pose.z + 0.05)
-                rot_tgt = R.from_euler("xyz", [pose.roll, pose.pitch, pose.yaw]).as_matrix()
+                pose_t = arm.end_pose.model_copy()
+                pose_t.z = min(0.65, pose_t.z + 0.05)
+                rot_tgt = R.from_euler("xyz", [pose_t.roll, pose_t.pitch, pose_t.yaw]).as_matrix()
                 ik = self.kin.ik_bounded(
-                    np.array([pose.x, pose.y, pose.z]),
+                    np.array([pose_t.x, pose_t.y, pose_t.z]),
                     rot_tgt,
-                    np.asarray(arm.joints_rad, dtype=float),
+                    q_cur,
                     self._ori_flex_rad,
                 )
+                if not ik.converged:
+                    arm.ik_status = "rejected_ik"
+                    arm.warning = f"预设 {cmd.preset} IK 不可达已拒绝：{ik.reject_reason}"
+                    self._last_action_summary = f"{side_cn}{arm.warning}"
+                    return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=arm.warning, clamped=True)
                 q_target = ik.joints_rad
-                p_fk, r_fk = self.kin.fk(q_target)
-                rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
-                pose = Pose6D(
-                    x=round(float(p_fk[0]), 4),
-                    y=round(float(p_fk[1]), 4),
-                    z=round(float(p_fk[2]), 4),
-                    roll=round(float(rx), 4),
-                    pitch=round(float(ry), 4),
-                    yaw=round(float(rz), 4),
-                )
 
-            other = self._arms["right" if side == "left" else "left"]
+            p_fk, r_fk = self.kin.fk(q_target)
+            rx, ry, rz = R.from_matrix(r_fk).as_euler("xyz")
+            pose = Pose6D(
+                x=round(float(p_fk[0]), 4),
+                y=round(float(p_fk[1]), 4),
+                z=round(float(p_fk[2]), 4),
+                roll=round(float(rx), 4),
+                pitch=round(float(ry), 4),
+                yaw=round(float(rz), 4),
+            )
+
+            col = self._collision.check_motion(
+                side=side,
+                q_start=q_cur,
+                q_end=q_target,
+                other_q=other.joints_rad,
+                lift_height_m=self._lift.height_m,
+                left_gripper_m=self._arms["left"].gripper_width_m,
+                right_gripper_m=self._arms["right"].gripper_width_m,
+                steps=6,
+                steering_rad=self._base.wheel_steering_rad,
+            )
+            if col.in_collision:
+                arm.ik_status = "rejected_collision"
+                arm.warning = f"预设 {cmd.preset} 触发整机自碰撞已拒绝：{col.summary}"
+                self._collision_pairs = col.colliding_pairs
+                self._last_action_summary = f"{side_cn}{arm.warning}"
+                return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=arm.warning, clamped=True)
+
             guard = self.safety.guard_arm_target(side, arm.end_pose, pose, other.end_pose)
             if not guard.clamped:
                 arm.joints_rad = [round(float(v), 4) for v in q_target]
                 arm.end_pose = guard.pose
             else:
-                arm.end_pose = guard.pose
+                arm.joints_rad = [round(float(v), 4) for v in q_target]
+                arm.end_pose = pose
             arm.tcp_vel_base = [0.0] * 6
             self._arm_twists[side] = (np.zeros(6, dtype=float), 0.0)
             arm.deg_from_down = _pose_deg_from_down(arm.end_pose)
+            arm.ik_status = "ok"
             arm.warning = guard.warning or None
             self._arm_setpoints[side] = arm.end_pose.model_copy()
 
+        self._collision_pairs = []
         self._last_action_summary = f"执行机械臂预设姿态: {cmd.arm} -> {cmd.preset}"
         return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=self._last_action_summary)
 
@@ -841,6 +953,15 @@ class MockRobotBackend(RobotBackend):
             if self._lidar.blocked_directions:
                 warnings.append(f"近距障碍: {','.join(self._lidar.blocked_directions)}")
 
+            self_col_active = bool(self._collision_pairs)
+            ik_err_active = any(
+                self._arms[s].ik_status == "rejected_ik" for s in ("left", "right")
+            )
+            if self_col_active:
+                warnings.append(f"自碰撞拦截: {self._collision_pairs[0]}")
+            if ik_err_active:
+                warnings.append("机械臂 IK 不可达/超限已拒绝")
+
             action_state = "ESTOP" if self.safety.estop_active else "READY"
             return TelemetryFrame(
                 timestamp_ms=int(time.time() * 1000),
@@ -862,6 +983,9 @@ class MockRobotBackend(RobotBackend):
                     watchdog_tripped=self.safety.watchdog_tripped,
                     dual_arm_gap_m=round(gap, 3),
                     gap_warn=gap < self.safety.dual_arm_min_gap_m,
+                    self_collision_active=self_col_active,
+                    collision_pairs=list(self._collision_pairs),
+                    ik_error_active=ik_err_active,
                     active_warnings=warnings,
                 ),
             )
@@ -877,106 +1001,45 @@ class MockRobotBackend(RobotBackend):
     _C_FINGER = (168, 180, 190)
 
     def _render_camera_pair(self, camera_id: str) -> tuple[np.ndarray, np.ndarray]:
-        """Render a synthetic 640x480 BGR image and aligned float32 metric depth map."""
-        w, h = 640, 480
-        aa = cv2.LINE_AA
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        rgb = np.empty((h, w, 3), dtype=np.uint8)
-        depth = np.full((h, w), 2.8, dtype=np.float32)
+        """Render a real 3D 640x480 BGR image and aligned float32 metric depth map via MuJoCo."""
+        with self._lock:
+            vstate = self._visual_state()
+            estop = self.safety.estop_active
 
-        if camera_id == "scene":
-            horizon = 175
-            rgb[:horizon] = self._C_WALL
-            rgb[horizon:] = self._C_FLOOR
-            shift = int((self._base.pose.yaw * 120) % 80)
-            for gx in range(-80, w + 80, 80):
-                cv2.line(
-                    rgb,
-                    (gx + shift, horizon),
-                    (int((gx + shift - w / 2) * 2.2 + w / 2), h),
-                    self._C_LINE,
-                    1,
-                    aa,
-                )
-            depth[:, :] = np.linspace(4.2, 0.55, h, dtype=np.float32)[:, None]
-
-            # Tabletop
-            cv2.rectangle(rgb, (90, 240), (550, 440), self._C_TABLE, -1)
-            cv2.rectangle(rgb, (90, 240), (550, 440), self._C_TABLE_EDGE, 1, aa)
-            depth[240:440, 90:550] = np.linspace(1.15, 0.65, 200, dtype=np.float32)[:, None]
-
-            for obj in self._mock_objects:
-                ox = int(w / 2 - obj["y"] * 560)
-                oy = int(430 - (obj["x"] - 0.15) * 340)
-                cv2.rectangle(rgb, (ox - 22, oy - 22), (ox + 22, oy + 22), obj["color"], -1)
-                cv2.putText(rgb, obj["name"], (ox - 28, oy - 31), font, 0.4, self._C_MUTED, 1, aa)
-                depth[max(0, oy - 22) : min(h, oy + 22), max(0, ox - 22) : min(w, ox + 22)] = float(
-                    max(0.35, obj["x"] + 0.35)
-                )
-
-            for side, tag in (("left", "L"), ("right", "R")):
-                arm = self._arms[side]
-                px = int(max(40, min(w - 40, w / 2 - arm.end_pose.y * 560)))
-                py = int(max(90, min(h - 30, 420 - arm.end_pose.z * 480)))
-                jaw = int(10 + arm.gripper_pct * 0.2)
-                cv2.circle(rgb, (px, py), 6, self._C_INK, -1, aa)
-                cv2.line(rgb, (px - jaw, py + 10), (px - jaw, py + 24), self._C_INK, 2, aa)
-                cv2.line(rgb, (px + jaw, py + 10), (px + jaw, py + 24), self._C_INK, 2, aa)
-                cv2.putText(rgb, tag, (px - 4, py - 13), font, 0.42, self._C_INK, 1, aa)
-
-            caption = (
-                f"scene   x {self._base.pose.x:+.2f}   y {self._base.pose.y:+.2f}   "
-                f"front {self._lidar.sectors_m[0]:.2f} m   lift {self._lift.height_m * 100:.0f} cm"
-            )
+        rendered = self._mujoco_renderer.render_camera_pair(camera_id, vstate)
+        if rendered is not None:
+            rgb, depth = rendered
         else:
-            side = "left" if camera_id == "left_wrist" else "right"
-            arm = self._arms[side]
-            rgb[:, :] = (228, 236, 241)
-            table_dist = max(0.08, arm.end_pose.z)
-            depth[:, :] = float(table_dist)
-            for gx in range(0, w, 64):
-                cv2.line(rgb, (gx, 0), (gx, h), (216, 226, 232), 1)
-            for gy in range(0, h, 64):
-                cv2.line(rgb, (0, gy), (w, gy), (216, 226, 232), 1)
-
-            for obj in self._mock_objects:
-                dx = obj["x"] - arm.end_pose.x
-                dy = obj["y"] - arm.end_pose.y
-                px = int(w / 2 - dy * 900)
-                py = int(h / 2 - dx * 900)
-                if -60 <= px <= w + 60 and -60 <= py <= h + 60:
-                    rad = int(max(18, min(70, 14 / max(0.18, table_dist))))
-                    cv2.rectangle(rgb, (px - rad, py - rad), (px + rad, py + rad), obj["color"], -1)
-                    depth[max(0, py - rad) : min(h, py + rad), max(0, px - rad) : min(w, px + rad)] = float(
-                        max(0.05, table_dist - 0.05)
-                    )
-
-            jaw_px = int(28 + arm.gripper_pct * 1.1)
-            cv2.rectangle(rgb, (w // 2 - jaw_px - 16, h - 84), (w // 2 - jaw_px, h), self._C_FINGER, -1)
-            cv2.rectangle(rgb, (w // 2 + jaw_px, h - 84), (w // 2 + jaw_px + 16, h), self._C_FINGER, -1)
-            caption = (
-                f"{side} wrist   z {arm.end_pose.z * 1000:.0f} mm   grip {arm.gripper_pct:.0f}%"
+            # Graceful fallback if OpenGL is unavailable in an exotic headless environment
+            w, h = 640, 480
+            rgb = np.full((h, w, 3), self._C_FLOOR, dtype=np.uint8)
+            depth = np.full((h, w), 1.5, dtype=np.float32)
+            cv2.putText(
+                rgb,
+                f"{camera_id} (MuJoCo GL unavailable)",
+                (16, 32),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.55,
+                self._C_INK,
+                1,
+                cv2.LINE_AA,
             )
 
-        cv2.putText(rgb, caption, (16, 26), font, 0.42, self._C_MUTED, 1, aa)
-
-        if self.safety.estop_active:
-            cv2.rectangle(rgb, (0, 0), (w, 3), (48, 48, 214), -1)
-            cv2.putText(rgb, "E-STOP", (w - 74, 26), font, 0.45, (48, 48, 214), 1, aa)
+        if estop:
+            h, w = rgb.shape[:2]
+            cv2.rectangle(rgb, (0, 0), (w, 4), (48, 48, 214), -1)
+            cv2.putText(rgb, "E-STOP", (w - 80, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (48, 48, 214), 2, cv2.LINE_AA)
 
         return rgb, depth
 
     def get_camera_jpeg(self, camera_id: str, depth: bool = False) -> bytes:
         if camera_id not in CAMERA_IDS:
             camera_id = "scene"
-        with self._lock:
-            rgb, depth_m = self._render_camera_pair(camera_id)
+        rgb, depth_m = self._render_camera_pair(camera_id)
 
         if depth:
-            # Grayscale depth: near = dark, far = light. Keeps the console free of rainbow colormaps.
             norm = np.clip((depth_m - 0.1) / 3.5, 0.0, 1.0)
-            g = 60.0 + norm * 185.0
-            # Warm sepia tint (BGR) instead of pure grayscale
+            g = 52.0 + norm * 195.0
             frame = np.stack([g * 0.86, g * 0.94, g], axis=-1).clip(0, 255).astype(np.uint8)
             cv2.putText(
                 frame,
@@ -997,19 +1060,18 @@ class MockRobotBackend(RobotBackend):
     def query_depth(self, camera_id: str, u: float, v: float) -> DepthQueryResponse:
         if camera_id not in CAMERA_IDS:
             return DepthQueryResponse(camera_id=camera_id, u=u, v=v, valid=False)
-        with self._lock:
-            _, depth_m = self._render_camera_pair(camera_id)
+        _, depth_m = self._render_camera_pair(camera_id)
         h, w = depth_m.shape
         px = max(0, min(w - 1, int(round(u * (w - 1)))))
         py = max(0, min(h - 1, int(round(v * (h - 1)))))
-        d = float(depth_m[py, px])
+        patch = depth_m[max(0, py - 1) : min(h, py + 2), max(0, px - 1) : min(w, px + 2)]
+        valid_vals = patch[(patch > 0.02) & (patch < 9.9)]
+        d = float(np.median(valid_vals)) if valid_vals.size > 0 else float(depth_m[py, px])
 
-        cam_cfg = self.config.get("cameras", {}).get(camera_id, {})
-        fov_h = math.radians(float(cam_cfg.get("fov_h_deg", 72.0)))
-        fx = (w / 2.0) / math.tan(fov_h / 2.0)
-        fy = fx
+        # Exact RealSense D435i 640x480 nominal pinhole intrinsics (matching assets/calibration/cameras.yaml)
+        fx = 615.0
+        fy = 615.0
         cx, cy = w / 2.0, h / 2.0
-        # Camera frame: +X right, +Y down, +Z forward
         x_cam = (px - cx) * d / fx
         y_cam = (py - cy) * d / fy
         return DepthQueryResponse(

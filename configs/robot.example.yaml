@@ -92,22 +92,22 @@ cameras:
   scene:
     width: 640
     height: 480
-    fov_h_deg: 72.0
-    mount_x_m: 0.25             # Forward offset from base_link
-    mount_y_m: 0.0
-    mount_z_m: 1.05
+    fov_h_deg: 55.0             # RealSense D435i 640x480 nominal RGB HFOV (see assets/calibration/cameras.yaml)
+    mount_x_m: 0.3093           # CAD exact color_optical_frame in base_footprint (upright, 13.65 deg pitch down)
+    mount_y_m: 0.0320
+    mount_z_m: 0.8935
     mount_yaw_rad: 0.0
     rgb_topic: "/camera_scene/color/image_raw"
     depth_topic: "/camera_scene/depth/image_rect_raw"
   left_wrist:
     width: 640
     height: 480
-    fov_h_deg: 68.0
+    fov_h_deg: 55.0
     rgb_topic: "/camera_left/color/image_raw"
     depth_topic: "/camera_left/depth/image_rect_raw"
   right_wrist:
     width: 640
     height: 480
-    fov_h_deg: 68.0
+    fov_h_deg: 55.0
     rgb_topic: "/camera_right/color/image_raw"
     depth_topic: "/camera_right/depth/image_rect_raw"

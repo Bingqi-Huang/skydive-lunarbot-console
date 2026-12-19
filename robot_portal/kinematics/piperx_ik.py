@@ -91,6 +91,7 @@ class IKResult:
     pos_err_m: float
     ori_err_rad: float
     relaxed: bool = False
+    reject_reason: str = ""
 
 
 @dataclass
@@ -101,6 +102,9 @@ class DiffIKResult:
     rot_achieved: np.ndarray
     singularity_damped: bool = False
     limit_clamped: bool = False
+    rejected: bool = False
+    reject_reason: str = ""
+    tracking_ratio: float = 1.0
 
 
 class PiperXKinematics:
@@ -210,10 +214,18 @@ class PiperXKinematics:
         cur_pos, cur_rot = self.fk(q)
         pos_err_norm = float(np.linalg.norm(t_pos - cur_pos))
         ori_err_norm = float(np.linalg.norm(R.from_matrix(t_rot @ cur_rot.T).as_rotvec()))
-        converged = pos_err_norm <= pos_tol_m * 2.5 and (
-            ori_weight == 0.0 or ori_err_norm <= ori_tol_rad * 2.5
-        )
-        return IKResult(converged, q, pos_err_norm, ori_err_norm, relaxed=False)
+        finite = bool(np.all(np.isfinite(q)))
+        pos_ok = pos_err_norm <= pos_tol_m * 2.5
+        ori_ok = ori_weight == 0.0 or ori_err_norm <= ori_tol_rad * 2.5
+        converged = finite and pos_ok and ori_ok
+        reason = ""
+        if not finite:
+            reason = "IK 数值发散（非有限值）"
+        elif not pos_ok:
+            reason = f"目标超出可达范围（位置误差 {pos_err_norm * 1000:.1f} mm）"
+        elif not ori_ok:
+            reason = f"目标姿态不可达（姿态误差 {math.degrees(ori_err_norm):.1f}°）"
+        return IKResult(converged, q, pos_err_norm, ori_err_norm, relaxed=False, reject_reason=reason)
 
     def ik_bounded(
         self,
@@ -231,8 +243,15 @@ class PiperXKinematics:
 
         # Position-primary solve to discover natural reachable orientation
         pos_only = self.solve_ik(target_pos, target_rot, q_seed, ori_weight=0.05)
-        if not pos_only.converged:
-            return strict
+        if not pos_only.converged or pos_only.pos_err_m > 0.0025:
+            return IKResult(
+                False,
+                self.clamp_joints(q_seed),
+                min(strict.pos_err_m, pos_only.pos_err_m),
+                strict.ori_err_rad,
+                relaxed=False,
+                reject_reason=pos_only.reject_reason or strict.reject_reason or "目标位置不可达",
+            )
 
         _, natural_rot = self.fk(pos_only.joints_rad)
         diff_vec = R.from_matrix(natural_rot @ target_rot.T).as_rotvec()
@@ -250,7 +269,28 @@ class PiperXKinematics:
         clamped_rot = R.from_rotvec(diff_vec * (ori_flex_rad / diff_ang)).as_matrix() @ target_rot
         bounded = self.solve_ik(target_pos, clamped_rot, pos_only.joints_rad, ori_weight=0.8)
         bounded.relaxed = True
-        return bounded
+        if bounded.converged:
+            _, ach_rot = self.fk(bounded.joints_rad)
+            total_ori_err = float(np.linalg.norm(R.from_matrix(ach_rot @ target_rot.T).as_rotvec()))
+            if total_ori_err > ori_flex_rad + 0.03:
+                return IKResult(
+                    False,
+                    self.clamp_joints(q_seed),
+                    bounded.pos_err_m,
+                    total_ori_err,
+                    relaxed=True,
+                    reject_reason=f"姿态偏差 {math.degrees(total_ori_err):.1f}° 超过允许松弛范围 ({math.degrees(ori_flex_rad):.0f}°)",
+                )
+            bounded.ori_err_rad = total_ori_err
+            return bounded
+        return IKResult(
+            False,
+            self.clamp_joints(q_seed),
+            bounded.pos_err_m,
+            bounded.ori_err_rad,
+            relaxed=True,
+            reject_reason=bounded.reject_reason or "有界姿态 IK 未收敛",
+        )
 
     def step_differential_ik(
         self,
@@ -264,6 +304,7 @@ class PiperXKinematics:
         """Resolved-rate differential kinematics: map base-frame twist to smooth joint increments."""
         q = self.clamp_joints(q_cur)
         twist = np.asarray(twist_base, dtype=float)
+        pos0, rot0 = self.fk(q)
         J = self._jacobian(q)
         s_min = float(np.linalg.svd(J, compute_uv=False)[-1])
 
@@ -274,6 +315,19 @@ class PiperXKinematics:
             singularity_damped = True
 
         dq = J.T @ np.linalg.solve(J @ J.T + (lam**2) * np.eye(6), twist)
+        if not np.all(np.isfinite(dq)):
+            return DiffIKResult(
+                joints_rad=q,
+                dq_rad_s=np.zeros(DOF, dtype=float),
+                pos_achieved=pos0,
+                rot_achieved=rot0,
+                singularity_damped=True,
+                limit_clamped=False,
+                rejected=True,
+                reject_reason="微分 IK 数值发散，已拒绝该步运动",
+                tracking_ratio=0.0,
+            )
+
         max_dq = float(np.max(np.abs(dq)))
         if max_dq > max_joint_vel:
             dq = dq * (max_joint_vel / max_dq)
@@ -282,6 +336,53 @@ class PiperXKinematics:
         q_next = self.clamp_joints(q_raw)
         limit_clamped = bool(np.any(np.abs(q_next - q_raw) > 1e-6))
         pos_achieved, rot_achieved = self.fk(q_next)
+
+        # Validate that the achieved Cartesian step actually tracks the commanded twist.
+        cmd_lin = twist[:3] * dt
+        cmd_rot = twist[3:] * dt
+        cmd_lin_norm = float(np.linalg.norm(cmd_lin))
+        cmd_rot_norm = float(np.linalg.norm(cmd_rot))
+        ach_lin = pos_achieved - pos0
+        ach_rot = R.from_matrix(rot_achieved @ rot0.T).as_rotvec()
+
+        tracking_ratio = 1.0
+        rejected = False
+        reject_reason = ""
+
+        if cmd_lin_norm > 1e-5:
+            proj = float(np.dot(ach_lin, cmd_lin)) / (cmd_lin_norm**2)
+            tracking_ratio = proj
+            if proj < 0.12 and (limit_clamped or s_min < 0.015):
+                rejected = True
+                reject_reason = (
+                    "触发关节限位，无法沿该方向继续移动"
+                    if limit_clamped
+                    else "处于奇异位形，IK 无法沿期望方向跟踪"
+                )
+        elif cmd_rot_norm > 1e-5:
+            proj = float(np.dot(ach_rot, cmd_rot)) / (cmd_rot_norm**2)
+            tracking_ratio = proj
+            if proj < 0.12 and (limit_clamped or s_min < 0.015):
+                rejected = True
+                reject_reason = (
+                    "触发腕部关节限位，无法继续旋转"
+                    if limit_clamped
+                    else "处于奇异位形，IK 姿态跟踪失败"
+                )
+
+        if rejected:
+            return DiffIKResult(
+                joints_rad=q,
+                dq_rad_s=np.zeros(DOF, dtype=float),
+                pos_achieved=pos0,
+                rot_achieved=rot0,
+                singularity_damped=singularity_damped,
+                limit_clamped=limit_clamped,
+                rejected=True,
+                reject_reason=reject_reason,
+                tracking_ratio=round(tracking_ratio, 3),
+            )
+
         return DiffIKResult(
             joints_rad=q_next,
             dq_rad_s=dq,
@@ -289,4 +390,7 @@ class PiperXKinematics:
             rot_achieved=rot_achieved,
             singularity_damped=singularity_damped,
             limit_clamped=limit_clamped,
+            rejected=False,
+            reject_reason="",
+            tracking_ratio=round(tracking_ratio, 3),
         )

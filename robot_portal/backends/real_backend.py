@@ -13,7 +13,11 @@ from scipy.spatial.transform import Rotation as R
 from robot_portal.backends.base import RobotBackend
 from robot_portal.backends.piperx_adapter import PiperXHardwareAdapter
 from robot_portal.backends.ros_nav_adapter import RosNavAdapter
-from robot_portal.kinematics import PiperXKinematics
+from robot_portal.kinematics import (
+    FourWheelSteeringKinematics,
+    PiperXKinematics,
+    WholeBodyCollisionChecker,
+)
 from robot_portal.safety import SafetyGuard
 from shared.protocol import (
     ActionReceipt,
@@ -80,6 +84,9 @@ class RealRobotBackend(RobotBackend):
         self.config = config
         self.safety = SafetyGuard(config)
         self.kin = PiperXKinematics.from_config(config)
+        self._wheel_kin = FourWheelSteeringKinematics()
+        self._collision = WholeBodyCollisionChecker()
+        self._collision_pairs: list[str] = []
         self.ros = ros_adapter or RosNavAdapter(config)
         self.arms_hw = arm_adapter or PiperXHardwareAdapter(config, ros_adapter=self.ros)
         self._lock = threading.RLock()
@@ -245,10 +252,36 @@ class RealRobotBackend(RobotBackend):
         eff_twist = np.concatenate([eff_v, twist[3:]])
         if float(np.linalg.norm(eff_twist)) <= 1e-6:
             arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "limit"
             arm.warning = guard.warning or arm.warning
             return
 
-        diff = self.kin.step_differential_ik(self._arm_q_cmd[side], eff_twist, dt)
+        q_cur = self._arm_q_cmd[side]
+        diff = self.kin.step_differential_ik(q_cur, eff_twist, dt)
+        if diff.rejected:
+            arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "rejected_ik"
+            arm.warning = diff.reject_reason or "微分 IK 求解失败，已拒绝下发真机"
+            return
+
+        col = self._collision.check_motion(
+            side=side,
+            q_start=q_cur,
+            q_end=diff.joints_rad,
+            other_q=other.joints_rad,
+            lift_height_m=self._lift.height_m,
+            left_gripper_m=self._arms["left"].gripper_width_m,
+            right_gripper_m=self._arms["right"].gripper_width_m,
+            steps=3,
+            steering_rad=self._base.wheel_steering_rad,
+        )
+        if col.in_collision:
+            arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "rejected_collision"
+            arm.warning = f"整机自碰撞已拦截：{col.summary}"
+            self._collision_pairs = col.colliding_pairs
+            return
+
         next_pose = _pose_from_fk(diff.pos_achieved, diff.rot_achieved)
         post_guard = self.safety.guard_arm_target(side, cur, next_pose, other.end_pose)
 
@@ -262,6 +295,7 @@ class RealRobotBackend(RobotBackend):
 
         if post_guard.clamped:
             arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "limit"
             arm.warning = "；".join(dict.fromkeys(warnings)) or None
             return
 
@@ -274,7 +308,10 @@ class RealRobotBackend(RobotBackend):
         self._arm_q_cmd[side] = diff.joints_rad.copy()
         self._arm_setpoints[side] = next_pose.model_copy()
         arm.tcp_vel_base = [round(float(v), 4) for v in eff_twist]
+        arm.ik_status = "singularity" if diff.singularity_damped else ("limit" if diff.limit_clamped else "ok")
         arm.warning = "；".join(dict.fromkeys(warnings)) or None
+        if other.ik_status != "rejected_collision":
+            self._collision_pairs = []
         arm.last_delta = ArmDeltaFeedback(
             dx_mm=round((next_pose.x - cur.x) * 1000.0, 1),
             dy_mm=round((next_pose.y - cur.y) * 1000.0, 1),
@@ -360,6 +397,10 @@ class RealRobotBackend(RobotBackend):
                 else:
                     self._base.vx = self._base.vy = self._base.wz = 0.0
                     self._base.steering_mode = "idle"
+
+            wstate = self._wheel_kin.step(self._base.vx, self._base.vy, self._base.wz, dt)
+            self._base.wheel_steering_rad = wstate.steering_rad
+            self._base.wheel_spin_rad = wstate.spin_rad
 
             self._update_nav_progress(now)
 
@@ -495,30 +536,75 @@ class RealRobotBackend(RobotBackend):
         )
         guard = self.safety.guard_arm_target(cmd.arm, arm.end_pose, target, other.end_pose)
         rot_tgt = R.from_euler("xyz", [guard.pose.roll, guard.pose.pitch, guard.pose.yaw]).as_matrix()
+        q_cur = self._arm_q_cmd[cmd.arm]
         ik = self.kin.ik_bounded(
             np.array([guard.pose.x, guard.pose.y, guard.pose.z]),
             rot_tgt,
-            self._arm_q_cmd[cmd.arm],
+            q_cur,
             self._ori_flex_rad,
         )
 
+        side_cn = "左臂" if cmd.arm == "left" else "右臂"
+        if not ik.converged:
+            arm.ik_status = "rejected_ik"
+            arm.warning = f"IK 求解失败已拒绝：{ik.reject_reason or '目标不可达'}"
+            self._last_action_summary = f"{side_cn}{arm.warning}"
+            return ActionReceipt(
+                request_id=req_id,
+                ok=False,
+                cmd=cmd.cmd,
+                message=arm.warning,
+                clamped=True,
+                details={"pos_err_m": round(ik.pos_err_m, 4), "ori_err_rad": round(ik.ori_err_rad, 4)},
+            )
+
+        col = self._collision.check_motion(
+            side=cmd.arm,
+            q_start=q_cur,
+            q_end=ik.joints_rad,
+            other_q=other.joints_rad,
+            lift_height_m=self._lift.height_m,
+            left_gripper_m=self._arms["left"].gripper_width_m,
+            right_gripper_m=self._arms["right"].gripper_width_m,
+            steps=5,
+            steering_rad=self._base.wheel_steering_rad,
+        )
+        if col.in_collision:
+            arm.ik_status = "rejected_collision"
+            arm.warning = f"整机自碰撞已拒绝：{col.summary}"
+            self._collision_pairs = col.colliding_pairs
+            self._last_action_summary = f"{side_cn}{arm.warning}"
+            return ActionReceipt(
+                request_id=req_id,
+                ok=False,
+                cmd=cmd.cmd,
+                message=arm.warning,
+                clamped=True,
+                details={"collision_pairs": col.colliding_pairs},
+            )
+
+        p_ach, r_ach = self.kin.fk(ik.joints_rad)
+        ach_pose = _pose_from_fk(p_ach, r_ach)
+
         if self._motion_backend == "endpose":
-            self.arms_hw.send_end_pose_target(cmd.arm, guard.pose, speed_ratio=cmd.speed_ratio)
+            self.arms_hw.send_end_pose_target(cmd.arm, ach_pose, speed_ratio=cmd.speed_ratio)
         else:
             self.arms_hw.send_joint_target(cmd.arm, ik.joints_rad.tolist(), speed_ratio=cmd.speed_ratio)
 
         prev = arm.end_pose.model_copy()
         self._arm_q_cmd[cmd.arm] = ik.joints_rad.copy()
-        self._arm_setpoints[cmd.arm] = guard.pose.model_copy()
+        self._arm_setpoints[cmd.arm] = ach_pose.model_copy()
+        arm.ik_status = "relaxed" if ik.relaxed else "ok"
         arm.warning = guard.warning or ("姿态已按有界松弛求解" if ik.relaxed else None)
+        if other.ik_status != "rejected_collision":
+            self._collision_pairs = []
         arm.last_delta = ArmDeltaFeedback(
-            dx_mm=round((guard.pose.x - prev.x) * 1000.0, 1),
-            dy_mm=round((guard.pose.y - prev.y) * 1000.0, 1),
-            dz_mm=round((guard.pose.z - prev.z) * 1000.0, 1),
-            dyaw_deg=round(math.degrees(_wrap_angle(guard.pose.yaw - prev.yaw)), 1),
+            dx_mm=round((ach_pose.x - prev.x) * 1000.0, 1),
+            dy_mm=round((ach_pose.y - prev.y) * 1000.0, 1),
+            dz_mm=round((ach_pose.z - prev.z) * 1000.0, 1),
+            dyaw_deg=round(math.degrees(_wrap_angle(ach_pose.yaw - prev.yaw)), 1),
             note=arm.warning or ("发散重同步" if diverged else "已下发真机"),
         )
-        side_cn = "左臂" if cmd.arm == "left" else "右臂"
         msg = (
             f"{side_cn} Δ({arm.last_delta.dx_mm:+.0f}, {arm.last_delta.dy_mm:+.0f}, {arm.last_delta.dz_mm:+.0f})mm"
             + (f" · {guard.warning}" if guard.warning else "")
@@ -565,14 +651,8 @@ class RealRobotBackend(RobotBackend):
                 j1 = 0.65 if side == "left" else -0.65
                 q_target = np.array([j1, 0.80, -1.10, 0.0, 0.0, 0.0], dtype=float)
             elif cmd.preset == "top_down":
-                rot_tgt = R.from_euler("xyz", [math.pi, 0.0, 0.0]).as_matrix()
-                ik = self.kin.ik_bounded(
-                    np.array([0.32, 0.16 * y_sign, 0.25]),
-                    rot_tgt,
-                    self._arm_q_cmd[side],
-                    self._ori_flex_rad,
-                )
-                q_target = ik.joints_rad
+                j1 = 0.12 if side == "left" else -0.12
+                q_target = np.array([j1, 1.25, -1.25, 1.35, 0.0, 0.0], dtype=float)
             else:  # lift_test (+5 cm)
                 pose_t = arm.end_pose.model_copy()
                 pose_t.z = min(0.65, pose_t.z + 0.05)
@@ -583,6 +663,11 @@ class RealRobotBackend(RobotBackend):
                     self._arm_q_cmd[side],
                     self._ori_flex_rad,
                 )
+                if not ik.converged:
+                    arm.ik_status = "rejected_ik"
+                    arm.warning = f"预设 {cmd.preset} IK 不可达已拒绝：{ik.reject_reason}"
+                    self._last_action_summary = arm.warning
+                    return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=arm.warning, clamped=True)
                 q_target = ik.joints_rad
 
             p_fk, r_fk = self.kin.fk(q_target)
@@ -596,15 +681,37 @@ class RealRobotBackend(RobotBackend):
                     self._arm_twists[side] = (np.zeros(6, dtype=float), 0.0)
                     arm.tcp_vel_base = [0.0] * 6
                     continue
-                rot_g = R.from_euler("xyz", [guard.pose.roll, guard.pose.pitch, guard.pose.yaw]).as_matrix()
-                q_target = self.kin.ik_bounded(
+                ik_g = self.kin.ik_bounded(
                     np.array([guard.pose.x, guard.pose.y, guard.pose.z]),
-                    rot_g,
+                    R.from_euler("xyz", [guard.pose.roll, guard.pose.pitch, guard.pose.yaw]).as_matrix(),
                     self._arm_q_cmd[side],
                     self._ori_flex_rad,
-                ).joints_rad
+                )
+                if not ik_g.converged:
+                    arm.ik_status = "rejected_ik"
+                    arm.warning = f"预设 {cmd.preset} IK 不可达已拒绝：{ik_g.reject_reason}"
+                    return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=arm.warning, clamped=True)
+                q_target = ik_g.joints_rad
                 p_fk, r_fk = self.kin.fk(q_target)
                 pose = _pose_from_fk(p_fk, r_fk)
+
+            col = self._collision.check_motion(
+                side=side,
+                q_start=self._arm_q_cmd[side],
+                q_end=q_target,
+                other_q=other.joints_rad,
+                lift_height_m=self._lift.height_m,
+                left_gripper_m=self._arms["left"].gripper_width_m,
+                right_gripper_m=self._arms["right"].gripper_width_m,
+                steps=6,
+                steering_rad=self._base.wheel_steering_rad,
+            )
+            if col.in_collision:
+                arm.ik_status = "rejected_collision"
+                arm.warning = f"预设 {cmd.preset} 触发整机自碰撞已拒绝：{col.summary}"
+                self._collision_pairs = col.colliding_pairs
+                self._last_action_summary = arm.warning
+                return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=arm.warning, clamped=True)
 
             if self._motion_backend == "endpose":
                 self.arms_hw.send_end_pose_target(side, pose, speed_ratio=0.45)
@@ -615,7 +722,10 @@ class RealRobotBackend(RobotBackend):
             self._arm_setpoints[side] = pose.model_copy()
             self._arm_twists[side] = (np.zeros(6, dtype=float), 0.0)
             arm.tcp_vel_base = [0.0] * 6
+            arm.ik_status = "ok"
             arm.warning = guard.warning or None
+
+        self._collision_pairs = []
 
         self._last_action_summary = f"真机执行机械臂预设: {cmd.arm} -> {cmd.preset}"
         return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=self._last_action_summary)
@@ -670,6 +780,15 @@ class RealRobotBackend(RobotBackend):
             if self._lidar.blocked_directions:
                 warnings.append(f"近距障碍: {','.join(self._lidar.blocked_directions)}")
 
+            self_col_active = bool(self._collision_pairs)
+            ik_err_active = any(
+                self._arms[s].ik_status == "rejected_ik" for s in ("left", "right")
+            )
+            if self_col_active:
+                warnings.append(f"自碰撞拦截: {self._collision_pairs[0]}")
+            if ik_err_active:
+                warnings.append("机械臂 IK 不可达/超限已拒绝")
+
             map_meta = self.ros.get_map_meta()
             action_state = "ESTOP" if self.safety.estop_active else "READY"
             return TelemetryFrame(
@@ -692,6 +811,9 @@ class RealRobotBackend(RobotBackend):
                     watchdog_tripped=self.safety.watchdog_tripped,
                     dual_arm_gap_m=round(gap, 3),
                     gap_warn=gap < self.safety.dual_arm_min_gap_m,
+                    self_collision_active=self_col_active,
+                    collision_pairs=list(self._collision_pairs),
+                    ik_error_active=ik_err_active,
                     active_warnings=warnings,
                 ),
             )

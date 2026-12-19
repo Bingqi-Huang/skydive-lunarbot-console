@@ -36,6 +36,9 @@ class BaseState(BaseModel):
     vy: float = 0.0
     wz: float = 0.0
     steering_mode: Literal["idle", "holonomic", "omni", "spin"] = "idle"
+    # 4WIS wheel joint states in order [fl, fr, rl, rr] (radians)
+    wheel_steering_rad: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0])
+    wheel_spin_rad: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0])
 
 
 class LidarState(BaseModel):
@@ -55,6 +58,7 @@ class ArmState(BaseModel):
     gripper_width_m: float = 0.07
     gripper_pct: float = 87.5
     deg_from_down: float = 0.0
+    ik_status: Literal["ok", "relaxed", "singularity", "limit", "rejected_ik", "rejected_collision"] = "ok"
     warning: Optional[str] = None
     last_delta: ArmDeltaFeedback = Field(default_factory=ArmDeltaFeedback)
 
@@ -79,6 +83,9 @@ class SafetyState(BaseModel):
     watchdog_tripped: bool = False
     dual_arm_gap_m: float = 0.40
     gap_warn: bool = False
+    self_collision_active: bool = False
+    collision_pairs: list[str] = Field(default_factory=list)
+    ik_error_active: bool = False
     active_warnings: list[str] = Field(default_factory=list)
 
 

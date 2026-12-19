@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CameraPanel } from "../components/CameraPanel";
 import { LidarRadarHud } from "../components/LidarRadarHud";
 import { MapCanvas } from "../components/MapCanvas";
+import { RobotViewport3D } from "../components/RobotViewport3D";
 import { Field, KV, Panel, Segmented, fmtTime } from "../components/ui";
 import type { RobotConsoleClient } from "../store/robotStore";
 
@@ -203,16 +204,23 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ client }) => {
   return (
     <div className="layout layout-explore">
       <div className="column">
-        <CameraPanel
-          cameraId="scene"
-          title="场景相机"
-          subtitle={clickArmed ? "点击画面中的物体以记录位置" : "前向视野"}
-          armed={clickArmed}
-          showDepthToggle
-          onImageClick={clickArmed ? (u, v) => void annotate({ mode: "camera_click", camera_id: "scene", u, v }) : undefined}
-          onQueryDepth={queryDepth}
-          className="grow"
-        />
+        <div className="stage-top-split grow">
+          <CameraPanel
+            cameraId="scene"
+            title="场景相机"
+            subtitle={clickArmed ? "点击画面中的物体以记录位置" : "MuJoCo 真实 3D 视野"}
+            armed={clickArmed}
+            showDepthToggle
+            onImageClick={clickArmed ? (u, v) => void annotate({ mode: "camera_click", camera_id: "scene", u, v }) : undefined}
+            onQueryDepth={queryDepth}
+          />
+          <RobotViewport3D
+            telemetry={telemetry}
+            title="整机三维模型"
+            subtitle="WASDQE 实时四轮转向与滚动"
+            defaultPreset="wheels"
+          />
+        </div>
 
         <div className="stage-bottom">
           <Panel
