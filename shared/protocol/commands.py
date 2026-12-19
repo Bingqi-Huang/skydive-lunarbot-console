@@ -25,12 +25,24 @@ class RobotModeCommand(BaseModel):
 
 class BaseMoveCommand(BaseModel):
     cmd: Literal["base_move"] = "base_move"
-    mode: Literal["step", "velocity"] = "step"
-    # For velocity mode: m/s & rad/s. For step mode: delta m & rad.
+    # Continuous holonomic velocity vector in robot body frame (m/s & rad/s)
     vx: float = 0.0
     vy: float = 0.0
     wz: float = 0.0
-    duration_s: float = 0.4
+    duration_s: float = Field(default=0.22, ge=0.05, le=1.0)
+
+
+class ArmTwistCommand(BaseModel):
+    cmd: Literal["arm_twist"] = "arm_twist"
+    arm: Literal["left", "right"]
+    # Continuous 6-DoF TCP differential velocity wrt arm base frame (m/s & rad/s)
+    vx: float = 0.0
+    vy: float = 0.0
+    vz: float = 0.0
+    wx: float = 0.0
+    wy: float = 0.0
+    wz: float = 0.0
+    duration_s: float = Field(default=0.22, ge=0.05, le=1.0)
 
 
 class ArmDeltaCommand(BaseModel):
@@ -84,6 +96,7 @@ CommandPayload = Union[
     EStopCommand,
     RobotModeCommand,
     BaseMoveCommand,
+    ArmTwistCommand,
     ArmDeltaCommand,
     ArmGripperCommand,
     ArmPresetCommand,

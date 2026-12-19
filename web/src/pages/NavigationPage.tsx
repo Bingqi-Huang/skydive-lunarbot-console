@@ -18,12 +18,6 @@ const NAV_LABEL: Record<string, string> = {
   canceled: "已取消",
 };
 
-const SOURCE_LABEL: Record<string, string> = {
-  skydive: "Skydive",
-  human_voice: "口述",
-  human_click: "点选",
-};
-
 export const NavigationPage: React.FC<NavigationPageProps> = ({ client }) => {
   const {
     telemetry,
@@ -183,7 +177,8 @@ export const NavigationPage: React.FC<NavigationPageProps> = ({ client }) => {
                   <div className="lm-main">
                     <span className="lm-name">{lm.name}</span>
                     <span className="lm-meta">
-                      {lm.x.toFixed(2)}, {lm.y.toFixed(2)} · {SOURCE_LABEL[lm.source] ?? lm.source}
+                      {lm.x.toFixed(2)}, {lm.y.toFixed(2)}
+                      {lm.note ? ` · ${lm.note}` : ""}
                     </span>
                   </div>
                   <div className="lm-actions">

@@ -33,7 +33,7 @@ class SemanticLandmark(BaseModel):
     y: float
     z: float = 0.0
     yaw: float = 0.0
-    source: Literal["skydive", "human_voice", "human_click"] = "skydive"
+    source: str = "operator"
     note: str = ""
     snapshot_url: Optional[str] = None
     created_at: str
@@ -43,7 +43,7 @@ class AnnotateSemanticRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: str = "object"
     note: str = ""
-    source: Literal["skydive", "human_voice", "human_click"] = "skydive"
+    source: str = "operator"
     # Mode: "camera_click" projects (u, v) via depth/lidar; "front" uses robot front ray;
     # "here" records current robot pose; "map_point" takes explicit (x, y).
     mode: Literal["camera_click", "front", "here", "map_point"] = "front"

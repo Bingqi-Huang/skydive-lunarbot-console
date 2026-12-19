@@ -35,7 +35,7 @@ class BaseState(BaseModel):
     vx: float = 0.0
     vy: float = 0.0
     wz: float = 0.0
-    steering_mode: Literal["omni", "spin", "ackermann"] = "omni"
+    steering_mode: Literal["idle", "holonomic", "omni", "spin"] = "idle"
 
 
 class LidarState(BaseModel):
@@ -51,6 +51,7 @@ class ArmState(BaseModel):
     enabled: bool = True
     joints_rad: list[float] = Field(default_factory=lambda: [0.0] * 6)
     end_pose: Pose6D = Field(default_factory=Pose6D)
+    tcp_vel_base: list[float] = Field(default_factory=lambda: [0.0] * 6)
     gripper_width_m: float = 0.07
     gripper_pct: float = 87.5
     deg_from_down: float = 0.0

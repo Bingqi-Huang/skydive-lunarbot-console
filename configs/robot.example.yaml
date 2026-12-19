@@ -9,7 +9,26 @@ network:
 
 backend:
   mode: "mock"                  # "mock" | "real"
-  ros_distro: "humble"          # "noetic" | "humble" (Phase 2)
+  ros_distro: "humble"          # "humble" | "jazzy" | "iron" | "noetic"
+
+ros:
+  cmd_vel_topic: "/cmd_vel"
+  odom_topic: "/odom"
+  map_topic: "/map"
+  map_frame: "map"
+  base_frame: "base_link"
+  lidar_type: "scan"            # "scan" (LaserScan) | "pointcloud2" (3D LiDAR)
+  scan_topic: "/scan"
+  pointcloud_topic: "/velodyne_points"
+  cloud_z_min: 0.10             # Height slice [m] used when lidar_type == "pointcloud2"
+  cloud_z_max: 1.40
+  nav_goal_topic: "/goal_pose"  # Use "/move_base_simple/goal" for ROS 1 move_base
+  nav_cancel_topic: ""          # Optional e.g. "/move_base/cancel"
+  nav_plan_topic: "/plan"
+  battery_topic: "/battery_state"
+  lift_cmd_topic: "/lift/target_height_m"
+  lift_state_topic: "/lift/height_m"
+  jpeg_quality: 85
 
 safety:
   watchdog_timeout_ms: 350      # Auto-stop base & hold-motion if heartbeat lapses
@@ -22,10 +41,9 @@ base:
   max_vx_mps: 0.50
   max_vy_mps: 0.35
   max_wz_rps: 0.80
-  default_step_xy_m: 0.30
-  default_step_yaw_deg: 15.0
 
 lift:
+  driver: "ros_topic"           # "ros_topic" | "noop"
   min_height_m: 0.00
   max_height_m: 0.50
   default_step_m: 0.05
@@ -35,16 +53,28 @@ lift:
     high: 0.45
 
 arms:
-  motion_backend: "joint_stream" # "joint_stream" (MOVE J + ik_bounded) | "endpose" (MOVE P)
+  driver: "pyagxarm"            # "pyagxarm" | "piper_sdk" | "piper_ros"
+  pyagxarm_robot: "piper_x"
+  motion_backend: "joint_stream" # "joint_stream" (MOVE J + diff/bounded IK) | "endpose" (MOVE P)
   ori_flex_deg: 15.0
-  default_step_mm: 20.0
-  default_rot_deg: 15.0
   gripper_max_width_m: 0.08
+  # Optional custom MDH parameters once measured from your PiperX URDF (defaults to placeholder):
+  # mdh:
+  #   a: [0.0, 0.0, 0.28503, -0.02198, 0.0, 0.0]
+  #   alpha: [0.0, -1.5707963, 0.0, 1.5707963, -1.5707963, 1.5707963]
+  #   theta_offset: [0.0, -3.005806, -1.793849, 0.0, 0.0, 0.0]
+  #   d: [0.123, 0.0, 0.0, 0.25075, 0.0, 0.091]
   left:
+    can_interface: "can_left"
+    ros_joint_states_topic: "/piper_left/joint_states_single"
+    ros_joint_cmd_topic: "/piper_left/joint_ctrl_single"
     z_floor_m: 0.05             # !! Calibrate on physical robot before autonomous use !!
     workspace_min: [0.10, -0.10, 0.05]
     workspace_max: [0.60, 0.55, 0.65]
   right:
+    can_interface: "can_right"
+    ros_joint_states_topic: "/piper_right/joint_states_single"
+    ros_joint_cmd_topic: "/piper_right/joint_ctrl_single"
     z_floor_m: 0.05             # !! Calibrate on physical robot before autonomous use !!
     workspace_min: [0.10, -0.55, 0.05]
     workspace_max: [0.60, 0.10, 0.65]
@@ -58,11 +88,17 @@ cameras:
     mount_y_m: 0.0
     mount_z_m: 1.05
     mount_yaw_rad: 0.0
+    rgb_topic: "/camera_scene/color/image_raw"
+    depth_topic: "/camera_scene/depth/image_rect_raw"
   left_wrist:
     width: 640
     height: 480
     fov_h_deg: 68.0
+    rgb_topic: "/camera_left/color/image_raw"
+    depth_topic: "/camera_left/depth/image_rect_raw"
   right_wrist:
     width: 640
     height: 480
     fov_h_deg: 68.0
+    rgb_topic: "/camera_right/color/image_raw"
+    depth_topic: "/camera_right/depth/image_rect_raw"

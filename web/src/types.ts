@@ -29,6 +29,7 @@ export interface ArmState {
   enabled: boolean;
   joints_rad: number[];
   end_pose: Pose6D;
+  tcp_vel_base: number[];
   gripper_width_m: number;
   gripper_pct: number;
   deg_from_down: number;
@@ -50,7 +51,7 @@ export interface TelemetryFrame {
     vx: number;
     vy: number;
     wz: number;
-    steering_mode: "omni" | "spin" | "ackermann";
+    steering_mode: "idle" | "holonomic" | "omni" | "spin";
   };
   lidar: {
     sectors_m: number[];
@@ -89,7 +90,7 @@ export interface SemanticLandmark {
   y: number;
   z: number;
   yaw: number;
-  source: "skydive" | "human_voice" | "human_click";
+  source: string;
   note: string;
   snapshot_url: string | null;
   created_at: string;
