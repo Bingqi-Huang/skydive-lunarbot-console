@@ -111,4 +111,8 @@ ros2 launch ranger_bringup ranger_mini_v3.launch.py
 4. **`RangerMiniV3Params` 常量**：
    `track=0.37 m`, `wheelbase=0.494 m`, `max_linear_speed=2.0 m/s`, `max_angular_speed=3.259 rad/s`, `max_steer_angle_central=0.4782 rad`, `max_steer_angle_ackermann=0.6981 rad`, `max_steer_angle_parallel=1.570 rad`, `min_turn_radius=0.47644 m`。
 5. **500 ms 超时保护**：CAN `0x111` 超过 500 ms 未更新底盘自动停机；本控制台 `SafetyGuard` 的 350 ms 看门狗更严格，正好匹配。
-6. **电池电量单位核对**：`ranger_messenger.cpp` 直接将 `bms_basic_state.battery_soc`（0–100 或 0–1 取决于 `ugv_sdk` 版本）赋给 `BatteryState.percentage`，上机请 `ros2 topic echo /battery_state --once` 确认量程再映射给 `TelemetryFrame.battery_pct`（0–100）。
+6. **电池电量单位核对**：`ranger_messenger.cpp` 直接将 `bms_basic_state.battery_soc`（0–100 或 0–1 取决于 `ugv_sdk` 版本）赋给 `BatteryState.percentage`，实车实测为 `0–100`（如 `100.0`），`RosNavAdapter` 已自动兼容两种量程。
+7. **本车 `lunarbot-mini` 主工控机直连部署（`deploy/nav/`）**：
+   - 底盘 USB-CAN（唯一序列号 `002300245631511920313857`）接主工控机 Intel 主板 USB 口 `3-4:1.0`（避开易卡死的 ASMedia 扩展控制器 `Bus 5`），由 `lunarbot-base-can.service`（`deploy/nav/setup_base_can.sh`）开机按序列号优先自动映射为 `can0`（`500 kbps`）。
+   - `~/agilex_ws` 中 `ranger_messenger.cpp` 注释掉了轮式 `/odom` 发布与 TF 广播，改由 `lunarbot-base-lidar.service`（`deploy/nav/base_lidar.launch.py`）统一拉起 `ranger_base_node` + `rslidar_sdk_node`（`/rslidar_points`）+ 360° `pointcloud_to_laserscan`（`/scan`）+ `rf2o_laser_odometry`（`/odom` + `odom -> base_link` TF）。
+   - `lunarbot-slam.service`（默认开机启用，使用 `deploy/nav/lds_2d_lunarbot.lua`，`max_range = 12.0 m`）负责无头 Cartographer 2D 实时建图；需要自主导航时先用 `deploy/nav/save_map.sh <name>` 存图，再 `sudo systemctl start lunarbot-nav2.service`（与 `lunarbot-slam.service` 互斥，自动切换为 Nav2）。

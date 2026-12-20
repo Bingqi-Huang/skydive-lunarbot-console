@@ -76,9 +76,17 @@ def test_mac_console_full_workflow(tmp_path: Path) -> None:
         )
         assert client.get("/api/state").json()["telemetry"]["base"]["steering_mode"] == "idle"
 
-        # 3. Dual-arm simultaneous differential twist + gripper + lift
-        lx0 = s0["telemetry"]["left_arm"]["end_pose"]["x"]
-        rz0 = s0["telemetry"]["right_arm"]["end_pose"]["z"]
+        # 3. Unfold from compact real fold posture to ready, then test simultaneous differential twist + gripper + lift
+        r_unfold = client.post(
+            "/api/command",
+            json={"request_id": "t2_ready", "payload": {"cmd": "arm_preset", "arm": "both", "preset": "ready"}},
+        ).json()
+        assert r_unfold["ok"] is True
+        for _ in range(120):
+            backend.step(0.05)
+        s_ready = client.get("/api/state").json()
+        lx0 = s_ready["telemetry"]["left_arm"]["end_pose"]["x"]
+        rz0 = s_ready["telemetry"]["right_arm"]["end_pose"]["z"]
         r_arm_l = client.post(
             "/api/command",
             json={"request_id": "t2_l", "payload": {"cmd": "arm_twist", "arm": "left", "vx": 0.10, "duration_s": 0.3}},

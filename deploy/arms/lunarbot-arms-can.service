@@ -1,0 +1,17 @@
+[Unit]
+Description=LunarBot Dual PiPER-X SocketCAN Bring-up (can_left & can_right @ 1Mbps)
+Documentation=https://github.com/agilexrobotics/pyAgxArm
+After=local-fs.target network.target udev.service
+Wants=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=ROBOT_USER=agilex
+Environment=LEFT_USB_BUS=3-3.2:1.0
+Environment=RIGHT_USB_BUS=3-3.1.4:1.0
+Environment=CAN_BITRATE=1000000
+ExecStart=/home/agilex/lunarbot_arms_cameras_service/setup_arms_can.sh
+
+[Install]
+WantedBy=multi-user.target

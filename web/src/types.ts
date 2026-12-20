@@ -32,9 +32,41 @@ export interface ArmState {
   tcp_vel_base: number[];
   gripper_width_m: number;
   gripper_pct: number;
+  gripper_force_n?: number;
+  gripper_force_threshold_n?: number;
+  gripper_state?: "open" | "closing" | "holding" | "closed_empty" | "positioning";
+  gripper_fault?: string | null;
   deg_from_down: number;
+  posture_state?: "folded" | "transitioning" | "ready";
+  manipulability?: number;
+  min_singular_value?: number;
+  collision_blocked?: boolean;
+  ik_status?: "ok" | "relaxed" | "singularity" | "limit" | "rejected_ik" | "rejected_collision" | "diverged" | "feedback_lost";
   warning: string | null;
   last_delta: ArmDeltaFeedback;
+}
+
+export interface LiftAxisState {
+  online: boolean;
+  initialized: boolean;
+  height_m: number;
+  target_m: number;
+  moving: boolean;
+  reached: boolean;
+  fault: boolean;
+  fault_text: string;
+}
+
+export interface LiftState {
+  height_m: number;
+  min_m: number;
+  max_m: number;
+  moving: boolean;
+  online?: boolean;
+  initialized?: boolean;
+  left?: LiftAxisState | null;
+  right?: LiftAxisState | null;
+  warning?: string | null;
 }
 
 export interface TelemetryFrame {
@@ -52,6 +84,12 @@ export interface TelemetryFrame {
     vy: number;
     wz: number;
     steering_mode: "idle" | "holonomic" | "omni" | "spin";
+    wheel_steering_rad?: number[];
+    wheel_spin_rad?: number[];
+    online?: boolean;
+    control_mode?: string;
+    fault_code?: number;
+    battery_voltage_v?: number;
   };
   lidar: {
     sectors_m: number[];
@@ -60,24 +98,27 @@ export interface TelemetryFrame {
   };
   left_arm: ArmState;
   right_arm: ArmState;
-  lift: {
-    height_m: number;
-    min_m: number;
-    max_m: number;
-    moving: boolean;
-  };
+  lift: LiftState;
   nav: {
     status: "idle" | "navigating" | "arrived" | "stuck" | "canceled";
     goal: Pose2D | null;
     goal_label: string | null;
     remaining_distance_m: number;
     path_xy_map: [number, number][];
+    active_map_name?: string | null;
+    localization_lost?: boolean;
+    mapping_active?: boolean;
+    map_progress_pct?: number;
+    navis_status_text?: string;
   };
   safety: {
     estop_active: boolean;
     watchdog_tripped: boolean;
     dual_arm_gap_m: number;
     gap_warn: boolean;
+    self_collision_active?: boolean;
+    collision_pairs?: string[];
+    ik_error_active?: boolean;
     active_warnings: string[];
   };
 }
@@ -112,6 +153,13 @@ export interface SavedMapSummary {
   meta: OccupancyMapMeta;
 }
 
+export interface RemoteMapInfo {
+  id: string;
+  name: string;
+  map_time: string;
+  tasks: string[];
+}
+
 export interface DepthQueryResponse {
   camera_id: string;
   u: number;
@@ -122,11 +170,13 @@ export interface DepthQueryResponse {
 }
 
 export interface ActionReceipt {
+  type?: "receipt";
   request_id: string;
   ok: boolean;
   cmd: string;
   message: string;
   clamped: boolean;
+  details?: Record<string, unknown>;
 }
 
 export interface ActionLogEntry {

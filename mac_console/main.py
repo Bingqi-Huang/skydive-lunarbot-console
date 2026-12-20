@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator, Optional
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,6 +29,7 @@ from shared.protocol import (
     DepthQueryResponse,
     EStopCommand,
     OccupancyMapMeta,
+    RemoteMapInfo,
     SavedMapSummary,
     SemanticLandmark,
 )
@@ -40,6 +41,15 @@ WEB_DIST_DIR = REPO_ROOT / "mac_console" / "web_dist"
 
 class SaveMapRequest(BaseModel):
     name: str
+
+
+class SelectRemoteMapRequest(BaseModel):
+    map_name: str
+    start_nav: bool = False
+
+
+class FinishMappingRequest(BaseModel):
+    map_name: str
 
 
 def create_console_app(
@@ -60,8 +70,13 @@ def create_console_app(
     async def _dispatch_command(envelope: CommandEnvelope) -> ActionReceipt:
         cmd_name = envelope.payload.cmd
         if isinstance(envelope.payload, EStopCommand):
+            if envelope.payload.engage:
+                gate.set_estop(True, f"急停触发中 ({envelope.payload.reason})")
             receipt = await gate.execute_locked(lambda: portal.send_command(envelope), bypass_lock=True)
-            gate.set_estop(envelope.payload.engage, receipt.message)
+            if envelope.payload.engage:
+                gate.set_estop(True, receipt.message)
+            elif receipt.ok:
+                gate.set_estop(False, receipt.message)
             return receipt
 
         is_stream = cmd_name in ("heartbeat", "base_move", "arm_twist", "nav_cancel")
@@ -169,26 +184,34 @@ def create_console_app(
     @app.post("/api/estop/release")
     async def release_estop() -> dict:
         res = await portal.release_estop()
-        gate.set_estop(False, "急停已解除")
+        if res.get("ok", True):
+            gate.set_estop(False, "急停已解除")
         return res
 
     # --- Camera MJPEG Proxy & Depth Query ---
+    _mjpeg_headers = {
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+        "Pragma": "no-cache",
+    }
+
     @app.get("/streams/{camera_id}/rgb")
-    async def proxy_rgb(camera_id: str) -> StreamingResponse:
+    async def proxy_rgb(camera_id: str, request: Request) -> StreamingResponse:
         if camera_id not in CAMERA_IDS:
             raise HTTPException(status_code=404, detail=f"Unknown camera: {camera_id}")
         return StreamingResponse(
-            portal.stream_mjpeg(camera_id, depth=False),
+            portal.stream_mjpeg(camera_id, depth=False, request=request),
             media_type="multipart/x-mixed-replace; boundary=frame",
+            headers=_mjpeg_headers,
         )
 
     @app.get("/streams/{camera_id}/depth")
-    async def proxy_depth(camera_id: str) -> StreamingResponse:
+    async def proxy_depth(camera_id: str, request: Request) -> StreamingResponse:
         if camera_id not in CAMERA_IDS:
             raise HTTPException(status_code=404, detail=f"Unknown camera: {camera_id}")
         return StreamingResponse(
-            portal.stream_mjpeg(camera_id, depth=True),
+            portal.stream_mjpeg(camera_id, depth=True, request=request),
             media_type="multipart/x-mixed-replace; boundary=frame",
+            headers=_mjpeg_headers,
         )
 
     @app.get("/api/cameras/{camera_id}/snapshot")
@@ -246,6 +269,47 @@ def create_console_app(
         semantics.clear_override_map()
         return {"ok": True}
 
+    @app.get("/api/maps/remote", response_model=list[RemoteMapInfo])
+    async def list_remote_maps() -> list[RemoteMapInfo]:
+        try:
+            return await portal.list_remote_maps()
+        except Exception as exc:
+            logger.warning("Failed to fetch remote maps from portal: %s", exc)
+            return []
+
+    @app.post("/api/maps/remote/select")
+    async def select_remote_map(req: SelectRemoteMapRequest) -> dict:
+        try:
+            res = await portal.select_remote_map(req.map_name, start_nav=req.start_nav)
+            if res.get("ok"):
+                semantics.clear_override_map()
+            return res
+        except Exception as exc:
+            logger.warning("Failed to select remote map %s: %s", req.map_name, exc)
+            return {"ok": False, "message": f"加载机载地图失败: {exc}"}
+
+    @app.post("/api/mapping/finish")
+    async def finish_mapping(req: FinishMappingRequest) -> dict:
+        try:
+            res = await portal.finish_mapping(req.map_name)
+            if res.get("ok"):
+                semantics.clear_override_map()
+            return res
+        except Exception as exc:
+            logger.warning("Failed to finish mapping %s: %s", req.map_name, exc)
+            return {"ok": False, "message": f"保存建图失败: {exc}"}
+
+    @app.post("/api/mapping/reset")
+    async def reset_live_map() -> dict:
+        try:
+            res = await portal.reset_live_map()
+            if res.get("ok"):
+                semantics.clear_override_map()
+            return res
+        except Exception as exc:
+            logger.warning("Failed to reset live map: %s", exc)
+            return {"ok": False, "message": f"重置实时地图失败: {exc}"}
+
     # --- Semantic Landmarks ---
     @app.get("/api/semantics", response_model=list[SemanticLandmark])
     async def list_semantics() -> list[SemanticLandmark]:
@@ -283,44 +347,96 @@ def create_console_app(
     async def ws_console(websocket: WebSocket) -> None:
         await websocket.accept()
         stop_evt = asyncio.Event()
+        send_lock = asyncio.Lock()
+        pending_tasks: set[asyncio.Task[None]] = set()
+
+        async def _safe_send(text: str) -> None:
+            if stop_evt.is_set():
+                return
+            async with send_lock:
+                if not stop_evt.is_set():
+                    await websocket.send_text(text)
 
         async def _push() -> None:
             while not stop_evt.is_set():
-                telem = portal.latest_telemetry()
-                if telem.safety.estop_active:
-                    telem.action_state = "ESTOP"
-                elif gate.state == "BUSY":
-                    telem.action_state = "BUSY"
-                payload = {
-                    "type": "console_state",
-                    "telemetry": telem.model_dump(),
-                    "landmarks": [lm.model_dump() for lm in semantics.list_landmarks()],
-                    "history": gate.get_history()[:12],
-                }
-                await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+                try:
+                    telem = portal.latest_telemetry()
+                    if telem.safety.estop_active:
+                        telem.action_state = "ESTOP"
+                    elif gate.state == "BUSY":
+                        telem.action_state = "BUSY"
+                    payload = {
+                        "type": "console_state",
+                        "telemetry": telem.model_dump(),
+                        "landmarks": [lm.model_dump() for lm in semantics.list_landmarks()],
+                        "history": gate.get_history()[:12],
+                    }
+                    await _safe_send(json.dumps(payload, ensure_ascii=False))
+                except Exception:
+                    break
                 await asyncio.sleep(1.0 / 12.0)
+
+        async def _run_ws_command(env: CommandEnvelope) -> None:
+            try:
+                receipt = await _dispatch_command(env)
+            except Exception as exc:
+                receipt = ActionReceipt(
+                    request_id=env.request_id,
+                    ok=False,
+                    cmd=env.payload.cmd,
+                    message=f"指令执行失败: {exc}",
+                )
+            try:
+                await _safe_send(receipt.model_dump_json())
+            except Exception:
+                pass
 
         push_task = asyncio.create_task(_push())
         try:
             while True:
                 raw = await websocket.receive_json()
-                envelope = CommandEnvelope.model_validate(raw)
+                try:
+                    envelope = CommandEnvelope.model_validate(raw)
+                except Exception as exc:
+                    err = ActionReceipt(
+                        request_id=str(raw.get("request_id", "invalid")) if isinstance(raw, dict) else "invalid",
+                        ok=False,
+                        cmd=str(raw.get("payload", {}).get("cmd", "unknown")) if isinstance(raw, dict) else "unknown",
+                        message=f"指令解析失败: {exc}",
+                    )
+                    await _safe_send(err.model_dump_json())
+                    continue
+
                 if envelope.request_id == "stream" and envelope.payload.cmd in ("base_move", "arm_twist"):
                     await portal.send_stream(envelope)
                     continue
                 if not envelope.request_id or envelope.request_id == "req":
                     envelope.request_id = gate.new_request_id()
-                receipt = await _dispatch_command(envelope)
-                await websocket.send_text(receipt.model_dump_json())
+                # Dispatch discrete WS commands asynchronously so E-Stop and subsequent
+                # commands can never be blocked behind an in-flight slow command.
+                task = asyncio.create_task(_run_ws_command(envelope))
+                pending_tasks.add(task)
+                task.add_done_callback(pending_tasks.discard)
         except WebSocketDisconnect:
             pass
         finally:
             stop_evt.set()
             push_task.cancel()
+            for task in list(pending_tasks):
+                task.cancel()
             try:
                 await push_task
             except asyncio.CancelledError:
                 pass
+            if pending_tasks:
+                await asyncio.gather(*pending_tasks, return_exceptions=True)
+
+    # --- Serve 3D digital twin GLB + joint manifest from web_dist/models or web/public/models ---
+    models_dir = WEB_DIST_DIR / "models"
+    if not models_dir.exists():
+        models_dir = REPO_ROOT / "web" / "public" / "models"
+    if models_dir.exists():
+        app.mount("/models", StaticFiles(directory=str(models_dir)), name="models")
 
     # --- Serve compiled frontend SPA if built ---
     if WEB_DIST_DIR.exists() and (WEB_DIST_DIR / "index.html").exists():

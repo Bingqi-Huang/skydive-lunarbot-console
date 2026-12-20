@@ -70,11 +70,11 @@
       <freejoint name="base_freejoint"/>
       <body name="base_link" pos="0 0 0.327" quat="1 0 0 0">
         <inertial pos="0.01 0 0.06" mass="77.6" diaginertia="3.792053 4.968987 5.527707" quat="0 0 0.7071068 0.7071068"/>
-        <geom name="ranger_chassis_vis" class="visual" mesh="m_chassis_ranger_chassis_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.23 0.26 1"/>
-        <geom name="base_plate_vis" class="visual" mesh="m_chassis_base_plate_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.21 1"/>
-        <geom name="torso_shell_vis" class="visual" mesh="m_chassis_torso_shell_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.9 0.91 0.93 1"/>
-        <geom name="nav_tower_vis" class="visual" mesh="m_chassis_nav_tower_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.2 0.22 0.25 1"/>
-        <geom name="lift_structure_vis" class="visual" mesh="m_chassis_lift_structure_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.68 0.7 0.74 1"/>
+        <geom name="ranger_chassis_vis" class="visual" mesh="m_chassis_ranger_chassis_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.93 0.94 0.96 1"/>
+        <geom name="base_plate_vis" class="visual" mesh="m_chassis_base_plate_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.14 0.15 0.17 1"/>
+        <geom name="torso_shell_vis" class="visual" mesh="m_chassis_torso_shell_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.92 0.93 0.95 1"/>
+        <geom name="nav_tower_vis" class="visual" mesh="m_chassis_nav_tower_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.18 0.19 0.22 1"/>
+        <geom name="lift_structure_vis" class="visual" mesh="m_chassis_lift_structure_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.79 0.82 0.86 1"/>
         <geom name="electronics_vis" class="visual" mesh="m_chassis_electronics_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.19 0.21 0.24 1"/>
         <geom name="camera_pillar_vis" class="visual" mesh="m_chassis_camera_pillar_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.72 0.74 0.77 1"/>
         <geom name="panel_left_upper_vis" class="visual" mesh="m_panels_panel_left_upper_obj" pos="0 0 0" quat="1 0 0 0" material="mat_panel_upper_tsinghua"/>
@@ -137,7 +137,7 @@
         <body name="left_lift_carriage_link" pos="0.06475 0.081 0.156998" quat="1 0 0 0">
           <joint name="left_lift_joint" axis="0 0 1" damping="25" armature="0.5" type="slide" range="0 0.69"/>
           <inertial pos="0.18 0.06 -0.01" mass="1.35" diaginertia="0.00657 0.019125 0.023445" quat="1 0 0 0"/>
-          <geom name="left_lift_carriage_vis" class="visual" mesh="m_lift_left_lift_carriage_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.24 0.27 1"/>
+          <geom name="left_lift_carriage_vis" class="visual" mesh="m_lift_left_lift_carriage_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.75 0.78 0.82 1"/>
           <geom name="left_carriage_pad_col" class="collision" pos="0.18 0.12 -0.049" quat="1 0 0 0" type="box" size="0.18 0.05 0.006"/>
           <geom name="left_carriage_slide_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="box" size="0.03 0.0675 0.045"/>
           <body name="left_arm_base_link" pos="0.35075 0.12 -0.045" quat="1 0 0 0">
@@ -239,7 +239,7 @@
         <body name="right_lift_carriage_link" pos="0.06475 -0.081 0.156998" quat="1 0 0 0">
           <joint name="right_lift_joint" axis="0 0 1" damping="25" armature="0.5" type="slide" range="0 0.69"/>
           <inertial pos="0.18 -0.06 -0.01" mass="1.35" diaginertia="0.00657 0.019125 0.023445" quat="1 0 0 0"/>
-          <geom name="right_lift_carriage_vis" class="visual" mesh="m_lift_right_lift_carriage_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.22 0.24 0.27 1"/>
+          <geom name="right_lift_carriage_vis" class="visual" mesh="m_lift_right_lift_carriage_obj" pos="0 0 0" quat="1 0 0 0" rgba="0.75 0.78 0.82 1"/>
           <geom name="right_carriage_pad_col" class="collision" pos="0.18 -0.12 -0.049" quat="1 0 0 0" type="box" size="0.18 0.05 0.006"/>
           <geom name="right_carriage_slide_col" class="collision" pos="0 0 0" quat="1 0 0 0" type="box" size="0.03 0.0675 0.045"/>
           <body name="right_arm_base_link" pos="0.35075 -0.12 -0.045" quat="1 0 0 0">

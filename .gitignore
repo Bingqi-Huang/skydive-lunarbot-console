@@ -1,5 +1,7 @@
 # Python
 .venv/
+.venv-portal/
+wheelhouse/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -15,6 +17,7 @@ mac_console/web_dist/
 mac_console/data/
 configs/robot.yaml
 *.log
+MUJOCO_LOG.TXT
 .DS_Store
 
 # Local scratch

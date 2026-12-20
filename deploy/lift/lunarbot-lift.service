@@ -1,0 +1,24 @@
+[Unit]
+Description=LunarBot Dual IDS850PRO Lift Columns ROS 2 Driver
+Documentation=https://github.com/agilexrobotics
+After=local-fs.target network.target udev.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+WorkingDirectory=/home/agilex/ids850pro_ws
+Environment=HOME=/home/agilex
+Environment=ROS_DOMAIN_ID=222
+Environment=ROS_LOCALHOST_ONLY=1
+Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds_udp_only.xml
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/bash -lc 'source /opt/ros/humble/setup.bash && source /home/agilex/agilex_ws/install/setup.bash && source /home/agilex/ids850pro_ws/install/local_setup.bash && exec ros2 launch ids850pro_rs232 dual_lift.launch.py'
+Restart=always
+RestartSec=2
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,8 @@ interface Marker {
   text: string | null;
 }
 
+let streamMountSeq = 0;
+
 export const CameraPanel: React.FC<CameraPanelProps> = ({
   cameraId,
   title,
@@ -31,11 +33,41 @@ export const CameraPanel: React.FC<CameraPanelProps> = ({
   const [depthMode, setDepthMode] = useState(false);
   const [showReticle, setShowReticle] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [streamRev, setStreamRev] = useState(0);
   const [marker, setMarker] = useState<Marker | null>(null);
   const viewRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
 
-  const src = depthMode ? `/streams/${cameraId}/depth` : `/streams/${cameraId}/rgb`;
+  const baseSrc = depthMode ? `/streams/${cameraId}/depth` : `/streams/${cameraId}/rgb`;
+
+  // Explicitly manage MJPEG <img> src with a unique per-mount cache-buster so Chromium:
+  // 1) never coalesces an unmounting stream with a newly mounted panel for the same camera (e.g. Explore -> Manipulate),
+  // 2) immediately aborts the underlying HTTP/1.1 multipart stream on unmount, and
+  // 3) auto-retries if the console proxy or network drops.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img) return;
+    streamMountSeq += 1;
+    const uniqueSrc = `${baseSrc}?t=${Date.now()}_${streamMountSeq}_${streamRev}`;
+    img.src = uniqueSrc;
+    return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      img.src = "";
+      img.removeAttribute("src");
+    };
+  }, [baseSrc, streamRev]);
+
+  const handleImgError = () => {
+    if (retryTimerRef.current !== null) return;
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = null;
+      setStreamRev((r) => r + 1);
+    }, 800);
+  };
 
   useEffect(() => {
     if (!marker) return;
@@ -97,26 +129,44 @@ export const CameraPanel: React.FC<CameraPanelProps> = ({
       <section className={`cam ${expanded ? "expanded" : ""} ${className}`}>
         <header className="cam-head">
           <div className="cam-title">
-            {title}
+            <span className="cam-title-main">{title}</span>
             {subtitle ? <span className={`cam-sub ${armed ? "armed" : ""}`}>{subtitle}</span> : null}
           </div>
           <div className="cam-tools">
             {showDepthToggle && (
-              <button type="button" className={`tool ${depthMode ? "on" : ""}`} onClick={() => setDepthMode((d) => !d)}>
+              <button
+                type="button"
+                className={`tool tool-depth ${depthMode ? "on" : ""}`}
+                aria-pressed={depthMode}
+                title={depthMode ? "当前为深度图，点击切回彩色画面" : "切换到深度图视角"}
+                onClick={() => setDepthMode((d) => !d)}
+              >
                 深度
               </button>
             )}
-            <button type="button" className={`tool ${showReticle ? "on" : ""}`} onClick={() => setShowReticle((r) => !r)}>
+            <button
+              type="button"
+              className={`tool ${showReticle ? "on" : ""}`}
+              aria-pressed={showReticle}
+              title={showReticle ? "隐藏中心准星" : "显示中心准星"}
+              onClick={() => setShowReticle((r) => !r)}
+            >
               准星
             </button>
-            <button type="button" className="tool" onClick={() => setExpanded((x) => !x)}>
+            <button
+              type="button"
+              className={`tool ${expanded ? "on" : ""}`}
+              aria-pressed={expanded}
+              title={expanded ? "退出全屏放大 (Esc)" : "放大查看画面"}
+              onClick={() => setExpanded((x) => !x)}
+            >
               {expanded ? "收起" : "放大"}
             </button>
           </div>
         </header>
 
         <div className="cam-view" ref={viewRef} onClick={handleClick}>
-          <img ref={imgRef} src={src} alt={title} className="cam-img" draggable={false} />
+          <img ref={imgRef} alt={title} className="cam-img" draggable={false} onError={handleImgError} />
           {showReticle && <div className="reticle" aria-hidden="true" />}
           {marker && (
             <>

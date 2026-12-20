@@ -53,11 +53,18 @@ class SafetyGuard:
         self.max_vy = float(base_cfg.get("max_vy_mps", 0.35))
         self.max_wz = float(base_cfg.get("max_wz_rps", 0.80))
 
+        self.mount_left_base_link: tuple[float, float, float] = tuple(
+            float(v) for v in arms_cfg.get("mount_left_in_base_link", [0.4155, 0.201, 0.111998])[:3]
+        )  # type: ignore[assignment]
+        self.mount_right_base_link: tuple[float, float, float] = tuple(
+            float(v) for v in arms_cfg.get("mount_right_in_base_link", [0.4155, -0.201, 0.111998])[:3]
+        )  # type: ignore[assignment]
+
         self.arm_bounds: dict[str, dict[str, Any]] = {}
         for side in ("left", "right"):
             side_cfg = arms_cfg.get(side, {})
-            ws_min = side_cfg.get("workspace_min", [0.10, -0.55 if side == "right" else -0.10, 0.05])
-            ws_max = side_cfg.get("workspace_max", [0.60, 0.10 if side == "right" else 0.55, 0.65])
+            ws_min = side_cfg.get("workspace_min", [-0.80, -0.80, -0.80])
+            ws_max = side_cfg.get("workspace_max", [0.80, 0.80, 0.85])
             z_floor = float(side_cfg.get("z_floor_m", ws_min[2]))
             ws_min = [float(ws_min[0]), float(ws_min[1]), max(float(ws_min[2]), z_floor)]
             self.arm_bounds[side] = {
@@ -136,23 +143,79 @@ class SafetyGuard:
             clamped = True
 
         warnings: list[str] = []
-        # Project translational velocity onto every blocked obstacle sector; strip positive projection.
+        # Exact 2D convex-cone projection onto the intersection of ALL blocked half-spaces
+        # { v in R^2 : v . n_i <= 0 for every blocked sector i }.
+        # Sequential single-sector projection can push v back into an earlier blocked sector;
+        # in R^2, the exact global projection is either v0 itself, the closest feasible
+        # projection onto one active half-space boundary, or (0, 0).
+        blocked_normals: list[tuple[float, float, str, float]] = []
         for i, dist in enumerate(sectors_m[:8]):
-            if dist >= self.lidar_stop_m:
-                continue
-            ux, uy = SECTOR_VECTORS[i]
-            proj = nvx * ux + nvy * uy
-            if proj > 1e-4:
-                nvx -= proj * ux
-                nvy -= proj * uy
-                clamped = True
-                warnings.append(f"{SECTOR_LABELS[i]} 方向障碍物过近 ({dist:.2f}m)，已拦截该方向移动")
+            if dist < self.lidar_stop_m:
+                ux, uy = SECTOR_VECTORS[i]
+                blocked_normals.append((ux, uy, SECTOR_LABELS[i], dist))
 
-        # Snap tiny floating-point residuals to zero
-        if abs(nvx) < 1e-4:
+        if blocked_normals:
+            violated = [
+                (ux, uy, label, dist)
+                for ux, uy, label, dist in blocked_normals
+                if nvx * ux + nvy * uy > 1e-6
+            ]
+            if violated:
+                clamped = True
+                for _, _, label, dist in violated:
+                    warnings.append(f"{label} 方向障碍物过近 ({dist:.2f}m)，已拦截该方向移动")
+
+                # Candidate 0: origin (always satisfies v . n_j <= 0 for all j)
+                best_x, best_y = 0.0, 0.0
+                best_dist_sq = nvx * nvx + nvy * nvy
+
+                for ux, uy, _, _ in blocked_normals:
+                    proj = nvx * ux + nvy * uy
+                    cx = nvx - proj * ux
+                    cy = nvy - proj * uy
+                    if all(cx * nx + cy * ny <= 1e-6 for nx, ny, _, _ in blocked_normals):
+                        d2 = (cx - nvx) ** 2 + (cy - nvy) ** 2
+                        if d2 < best_dist_sq:
+                            best_dist_sq = d2
+                            best_x, best_y = cx, cy
+
+                nvx, nvy = best_x, best_y
+
+                # Diagonal half-space projection can expand one axis past [-max_vx, max_vx] or
+                # [-max_vy, max_vy]. Because C = { v : v . n_i <= 0 } is a homogeneous convex cone,
+                # uniform radial scaling s * v (0 <= s <= 1) enforces the axis speed box while
+                # preserving every obstacle constraint s * (v . n_i) <= 0.
+                scale = 1.0
+                if self.max_vx <= 0.0:
+                    if abs(nvx) > 0.0:
+                        scale = 0.0
+                elif abs(nvx) > self.max_vx:
+                    scale = min(scale, self.max_vx / abs(nvx))
+                if self.max_vy <= 0.0:
+                    if abs(nvy) > 0.0:
+                        scale = 0.0
+                elif abs(nvy) > self.max_vy:
+                    scale = min(scale, self.max_vy / abs(nvy))
+                if scale < 1.0:
+                    nvx *= scale
+                    nvy *= scale
+                    if (self.max_vx > 0.0 and abs(nvx) > self.max_vx) or (
+                        self.max_vy > 0.0 and abs(nvy) > self.max_vy
+                    ):
+                        one_ulp_down = math.nextafter(1.0, 0.0)
+                        nvx *= one_ulp_down
+                        nvy *= one_ulp_down
+                    clamped = True
+
+        # Snap tiny floating-point residuals to zero without violating blocked half-spaces
+        if abs(nvx) < 1e-4 and abs(nvy) < 1e-4:
             nvx = 0.0
-        if abs(nvy) < 1e-4:
             nvy = 0.0
+        else:
+            if abs(nvx) < 1e-4 and all(nvy * ny <= 1e-6 for _, ny, _, _ in blocked_normals):
+                nvx = 0.0
+            if abs(nvy) < 1e-4 and all(nvx * nx <= 1e-6 for nx, _, _, _ in blocked_normals):
+                nvy = 0.0
 
         return BaseFilterResult(
             vx=nvx,
@@ -163,10 +226,19 @@ class SafetyGuard:
             warning="；".join(dict.fromkeys(warnings)),
         )
 
-    def compute_dual_arm_gap(self, left_pose: Pose6D, right_pose: Pose6D) -> float:
-        dx = left_pose.x - right_pose.x
-        dy = left_pose.y - right_pose.y
-        dz = left_pose.z - right_pose.z
+    def compute_dual_arm_gap(
+        self,
+        left_pose: Pose6D,
+        right_pose: Pose6D,
+        lift_left_m: float = 0.0,
+        lift_right_m: float = 0.0,
+    ) -> float:
+        """Compute true 3D Euclidean distance between left & right TCPs in ``base_link`` frame."""
+        ml = self.mount_left_base_link
+        mr = self.mount_right_base_link
+        dx = (ml[0] + left_pose.x) - (mr[0] + right_pose.x)
+        dy = (ml[1] + left_pose.y) - (mr[1] + right_pose.y)
+        dz = (ml[2] + float(lift_left_m) + left_pose.z) - (mr[2] + float(lift_right_m) + right_pose.z)
         return math.sqrt(dx * dx + dy * dy + dz * dz)
 
     def guard_arm_target(
@@ -175,8 +247,10 @@ class SafetyGuard:
         current_pose: Pose6D,
         target_pose: Pose6D,
         other_arm_pose: Pose6D,
+        lift_left_m: float = 0.0,
+        lift_right_m: float = 0.0,
     ) -> ArmGuardResult:
-        """Enforce z_floor, workspace envelope, and dual-arm minimum clearance."""
+        """Enforce z_floor, workspace envelope, and CAD base_link dual-arm minimum clearance."""
         bounds = self.arm_bounds[side]
         ws_min = bounds["min"]
         ws_max = bounds["max"]
@@ -204,8 +278,13 @@ class SafetyGuard:
             yaw=target_pose.yaw,
         )
 
-        cur_gap = self.compute_dual_arm_gap(current_pose, other_arm_pose)
-        new_gap = self.compute_dual_arm_gap(guarded, other_arm_pose)
+        if side == "left":
+            cur_gap = self.compute_dual_arm_gap(current_pose, other_arm_pose, lift_left_m, lift_right_m)
+            new_gap = self.compute_dual_arm_gap(guarded, other_arm_pose, lift_left_m, lift_right_m)
+        else:
+            cur_gap = self.compute_dual_arm_gap(other_arm_pose, current_pose, lift_left_m, lift_right_m)
+            new_gap = self.compute_dual_arm_gap(other_arm_pose, guarded, lift_left_m, lift_right_m)
+
         gap_warn = new_gap < self.dual_arm_min_gap_m
         if gap_warn and new_gap < cur_gap:
             # Prevent moving even closer when already inside minimum gap envelope

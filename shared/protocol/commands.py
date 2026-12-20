@@ -21,6 +21,7 @@ class EStopCommand(BaseModel):
 class RobotModeCommand(BaseModel):
     cmd: Literal["robot_mode"] = "robot_mode"
     mode: Literal["mapping", "nav", "idle"]
+    map_name: Optional[str] = None
 
 
 class BaseMoveCommand(BaseModel):
@@ -35,7 +36,8 @@ class BaseMoveCommand(BaseModel):
 class ArmTwistCommand(BaseModel):
     cmd: Literal["arm_twist"] = "arm_twist"
     arm: Literal["left", "right"]
-    # Continuous 6-DoF TCP differential velocity wrt arm base frame (m/s & rad/s)
+    frame: Literal["base", "tool"] = "base"
+    # Continuous 6-DoF fingertip TCP differential velocity in arm base or intuitive tool frame (m/s & rad/s)
     vx: float = 0.0
     vy: float = 0.0
     vz: float = 0.0
@@ -63,17 +65,38 @@ class ArmGripperCommand(BaseModel):
     arm: Literal["left", "right"]
     action: Literal["open", "close", "set_width"]
     width_m: Optional[float] = Field(default=None, ge=0.0, le=0.10)
+    force_n: Optional[float] = Field(default=None, ge=0.5, le=3.0)
 
 
 class ArmPresetCommand(BaseModel):
     cmd: Literal["arm_preset"] = "arm_preset"
     arm: Literal["left", "right", "both"] = "both"
-    preset: Literal["home", "stow", "top_down", "lift_test"]
+    preset: Literal[
+        "ready",
+        "fold",
+        "home",
+        "stow",
+        "top_down",
+        "lift_test",
+        "look_forward",
+        "look_inward",
+        "look_outward",
+    ]
+
+
+class ArmBaseYawCommand(BaseModel):
+    """Smooth collision-checked rotation of arm base joint J1 (hardware range +-149.5 deg)."""
+
+    cmd: Literal["arm_base_yaw"] = "arm_base_yaw"
+    arm: Literal["left", "right"]
+    delta_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
+    target_deg: Optional[float] = Field(default=None, ge=-150.0, le=150.0)
 
 
 class LiftCommand(BaseModel):
     cmd: Literal["lift"] = "lift"
-    mode: Literal["step", "target", "preset"] = "step"
+    mode: Literal["step", "target", "preset", "rezero", "stop"] = "step"
+    side: Literal["both", "left", "right"] = "both"
     delta_m: float = 0.0
     target_m: Optional[float] = None
     preset: Optional[Literal["travel", "table", "high"]] = None
@@ -91,6 +114,13 @@ class NavCancelCommand(BaseModel):
     cmd: Literal["nav_cancel"] = "nav_cancel"
 
 
+class NavInitialPoseCommand(BaseModel):
+    cmd: Literal["nav_initial_pose"] = "nav_initial_pose"
+    x: float
+    y: float
+    yaw: float = 0.0
+
+
 CommandPayload = Union[
     HeartbeatPing,
     EStopCommand,
@@ -100,9 +130,11 @@ CommandPayload = Union[
     ArmDeltaCommand,
     ArmGripperCommand,
     ArmPresetCommand,
+    ArmBaseYawCommand,
     LiftCommand,
     NavGoalCommand,
     NavCancelCommand,
+    NavInitialPoseCommand,
 ]
 
 

@@ -2,16 +2,18 @@
 
 本目录汇总了月球车项目（松灵 **Ranger Mini 3.0** + **PiPER-X 双臂** + **Navis 导航系统** + **Cobot Magic 2.0 套件**）的官方语雀文档、CAN 通信协议、GitHub 源码接口与本地 [技术资料](../../../技术资料) 关键信息，供第二阶段补全真机适配层时直接查阅。
 
-> **范围说明**：按当前开发计划，本目录**不包含升降柱独立控制文档**（升降柱相关代码后续单独提供；底层 IDS850PRO 调试资料保留在仓库外 `技术资料/`）。
+> **范围说明**：本目录汇总月球车全套硬件接口（移动底盘、双机械臂、Navis 导航、双 IDS850PRO 升降柱及 CAN/Wi-Fi 遥操规范）；底层厂家资料保留在仓库外 `技术资料/`。
 
 ## 文档导航
 
 | 文件 | 内容 | 主要对接模块 |
 | --- | --- | --- |
+| [real-bringup.md](real-bringup.md) | `lunarbot-mini` 实车网络拓扑、8+1 项开机自启服务、离线部署、已调优底盘/雷达/零掉臂参数与排障手册 | 全栈部署、日常开机与控制台运维 |
 | [piperx-arm.md](piperx-arm.md) | PiPER-X 机械臂与 100mm 夹爪参数、官方 MDH / URDF 限位、`pyAgxArm` Python SDK、`agx_arm_ros` ROS2 接口、TCP 偏移与故障排查 | `robot_portal/kinematics/piperx_ik.py`、`robot_portal/backends/piperx_adapter.py` |
 | [piperx-can-protocol.md](piperx-can-protocol.md) | PiPER 系列对外 CAN 协议（`2025010` / V1.5-2+，1000 kbps，Motorola MSB）完整帧表与控制时序 | `piperx_adapter.py` 底层调试 / `candump` 排查 |
 | [ranger-mini-3.md](ranger-mini-3.md) | Ranger Mini 3.0 底盘参数、遥控器与急停清错、CAN 协议（500 kbps）、`ranger_ros2` 话题与 `TwistCmdCallback` 源码行为 | `robot_portal/backends/ros_nav_adapter.py`、`robot_portal/safety.py` |
-| [navis-api.md](navis-api.md) | Navis 导航系统网络配置、HTTP API（`/apiUrl/*`）与 WebSocket API（`:9090`）全量接口、与本控制台字段映射及建图避坑 | `robot_portal/backends/ros_nav_adapter.py`、`shared/protocol/` |
+| [navis-api.md](navis-api.md) | Navis 导航系统网络配置、HTTP API（`/apiUrl/*`）与 WebSocket API（`:9090`）全量接口、与本控制台字段映射及建图避坑 | `robot_portal/backends/navis_adapter.py`、`shared/protocol/` |
+| [ids850pro-lift.md](ids850pro-lift.md) | 左右独立 IDS850PRO 升降柱硬件串口、ROS 2 话题/服务契约、`Ids850ProLiftAdapter` 与可复用开机自启 / Scheme B 自动回零服务 | `robot_portal/backends/lift_adapter.py`、`deploy/lift/` |
 | [cobot-magic-and-can-ops.md](cobot-magic-and-can-ops.md) | Cobot Magic 2.0 开机/接线规范、CAN 绑定脚本、WiFi 主从双臂遥操与人在环接管原理、数据工具链与整机故障速查 | 上机联调、真机 Bring-up 与遥操切换 |
 
 ---
@@ -22,10 +24,12 @@
 | --- | --- | --- | --- |
 | 移动底盘 | AgileX Ranger Mini 3.0 | CAN2.0B **`500 kbps`**，`720×500×345 mm`，轴距 `0.494 m`，轮距 `0.370 m` | 48V 24Ah，四轮四转，支持双阿克曼 / 斜移 / 自旋 / 驻车 |
 | 双机械臂 | AgileX PiPER-X ×2 + 100mm 两指夹爪 | CAN2.0B **`1000 kbps`**，左 `can_left` / 右 `can_right`，供电 **DC 24V（≤26V, ≥10A）** | 工作半径 `669.59 mm`，负载 `1.5 kg`，夹爪行程 `0–100 mm` |
-| 相机 | Intel RealSense D435I ×3（3D 模型另含 Orbbec） | 前 `263422073395` / 左 `261722071977` / 右 `263422076564` | 实车需用 `rs-enumerate-devices -s` 确认 |
-| 雷达 / IMU | 速腾 Helios（3D 模型）+ CH110 IMU | Navis 默认雷达 IP `192.168.1.200`（待确认是否改过网段） | 注意部分 Cobot Magic 文档示例为 Livox + `hipnuc_imu` |
-| 工控机 / 系统 | 机载 Ubuntu（ROS 2 Humble / 或 Navis ROS 1 环境） | 账号 `agilex` / 密码 `agx`；路由器 `192.168.1.1`（`admin`/`admin`） | WiFi `aloha-2493` / `12345678` |
-| **IP 待确认项** | Navis 默认 `192.168.1.102` vs 遥操说明 `192.168.1.30` / 主端 `192.168.0.246` | Navis Web 登录：`agilex` / `agilex12345`；HTTP `:80/apiUrl` 或 `:8880`，WS `:9090` | **上机第一步用 `ip a` 实测确认** |
+| 双升降柱 | IDS850PRO 左右独立 ×2 | USB-RS232 `57600 bps`，行程 `0–690 mm`，`/lift/{left,right}/ids850pro` | 已集成 `Ids850ProLiftAdapter` 与 systemd Scheme B 自动回零服务，详见 [ids850pro-lift.md](ids850pro-lift.md) |
+| 相机 | Intel RealSense D435I ×3（3D 模型另含 Orbbec） | 前 `263422073395` / 左 `261722071977` / 右 `263422076564` | ✅ 已在 `lunarbot-mini` 主工控机实测完全匹配 |
+| 雷达 / IMU | 速腾 Helios（`RSHELIOS_16P`，`6699`/`7788`）+ CH110 IMU | 激光雷达（`192.168.1.200`），`des_ip_addr` 已指向主工控机（`192.168.1.148`） | 已改由主工控机 `rslidar_sdk` + 前向 230° `/scan` + `rf2o` + Cartographer/Nav2 接管（`deploy/nav/`），并开启车体外轮廓自滤除 |
+| 主工控机（`lunarbot-mini-pc`） | Ubuntu 22.04.5 LTS（ROS 2 Humble，底盘/雷达/导航/双臂/相机/升降柱全栈） | 静态 IP `192.168.1.148/24`，账号 `agilex`（**SSH 已改 Key-only，禁密码**） | `ROS_DOMAIN_ID=222`、`ROS_LOCALHOST_ONLY=1`；底盘 CAN 接主板 Intel USB 口 `3-4:1.0`（序列号 `002300245631511920313857` -> `can0` @ `500 kbps`）；8 项开机自启服务已验证 |
+| Navis 导航主机 | Ubuntu 18.04（商业 Navis 导航，ROS 1 环境） | `192.168.1.102`（备用） | 当前停用待售后；主线已切回主工控机 `nav_driver: "ros"` |
+| 网络路由器 | 实验室主路由 + 车载子路由（均为 Xiaomi BE6500） | 实验室主路由（`192.168.1.1`，SSID `LunarBot`）；车载路由器（`192.168.1.129`） | 主臂遥操电脑原 IP `192.168.0.246`，接入 `LunarBot` 后待更新新 IP |
 
 ---
 
@@ -42,19 +46,14 @@
    - 注释中的 `mdh` / `joint_limits` 示例已同步为官方 PiPER-X 数值，`ros.pointcloud_topic` 提示核对 Helios `/rslidar_points` vs `/velodyne_points`。
    - **待实测**：`network.portal_host`（真实 IP）、`arms.left/right.z_floor_m` 与 `workspace_min/max`（需按实车安装高度标定）。
 
-3. **`robot_portal/backends/piperx_adapter.py`（✅ 已修复 `pyAgxArm` 关键 API）**
-   - 已修复：`firmeware_version` / `interface="socketcan"` 透传、`init_effector(AGX_GRIPPER)` 初始化、`effector.get_gripper_status().msg.value` 读取、`effector.move_gripper_m(value=..., force=...)` 控制、急停优先走阻尼 **`electronic_emergency_stop()`**（避免误跌落至 `disable()`），恢复时仅在急停状态后执行 `reset()` 再重试 `enable()`。
-   - 仍可按需扩展：若后续切到 `move_js`（MIT 透传 `0xAD`）高频流式控制，需自做单步 Δq 限幅与插值。
-   - **与主臂遥操互斥**：控制台接管从臂前，**必须关闭双端 WiFi 遥操服务**（或拔掉主臂电源），否则主臂与 `robot_portal` 会同时抢占 CAN 控制帧导致甩臂震荡。
+3. **`robot_portal/backends/piperx_adapter.py`（✅ 已在实车验证并通过零掉臂加固）**
+   - 已实现：`firmeware_version` / `interface="socketcan"` 透传、100 Hz CAN 微插值、固件加速度与负载预配置、`init_effector(AGX_GRIPPER)` 与闭环力控夹爪、重连时等待 6 轴驱动状态帧保留原有使能、无抱闸零掉臂原地锁止（`estop_hold_position: true` + `hold_all()`）、20 Hz 力矩/堵转/受阻原地锁止保护，以及完整一键清错恢复（`clear_joint_error(255) → reset() → 切回 CAN → enable(255) → move_j(q_now)`）。
+   - **与主臂遥操互斥**：控制台接管从臂前，**必须关闭双端 WiFi 遥操服务**（`lunarbot-arms-can.service` 启动时会自动停止主工控机上的 `piper-left-follower` / `piper-right-follower`）。
 
-4. **`robot_portal/backends/ros_nav_adapter.py`（⏳ 待上机确认机载导航栈路线）**
-   - 当前实现为**路线 B — 开源 ROS 2 / ROS 1 标准话题桥接**（`/cmd_vel`、`/odom`、`/map`、`/scan` 或 `PointCloud2`、`/goal_pose`、`/plan`、`/battery_state`）。
-     - **重要坑**：在 `ranger_ros2` 中，`TwistCmdCallback` 看到 `linear.y != 0` 会切到 `MOTION_MODE_PARALLEL`（**忽略 `angular.z`**）；切模式期间 `mode_changing == true` 底盘不响应速度指令；且 `ranger_ros2` **目前没有 ROS service**（模式/驻车/清错只能走 CAN 或修改驱动）。详见 [ranger-mini-3.md](ranger-mini-3.md#4-ros-2-驱动ranger_ros2与源码行为要点)。
-   - **路线 A — Navis 导航系统桥接**：如果机载运行松灵商业 Navis（存在 `:9090` WS 与 `/apiUrl` HTTP），可新增 Navis 适配层调用 [navis-api.md](navis-api.md) 接口：
-     - `/cmd_vel` **只在导航开启时生效**；探索/非导航态遥控必须发 `/run_management/virtual_joy`。
-     - Navis 任务点角度字段 `theta` 是**度（deg）**，而本控制台 `NavGoalCommand.yaw` / `Pose2D.yaw` 是**弧度（rad）**，必须换算。
-     - `/scan` 默认在 `compression: "cbor"` 下返回字节流，需按 CBOR 解码。
-     - Navis WebSocket 要求定时发送 `ping` 心跳（文档多处写 3s/5s 超时，demo 每 1–2s 发一次）。
+4. **`robot_portal/backends/ros_nav_adapter.py`（✅ 已在主工控机 ROS 2 Humble 全栈验证）**
+   - 已选定并验证 **路线 B — 主工控机开源 ROS 2 全栈**（`deploy/nav/`：`ranger_ros2` `can0` + `rslidar_sdk` + `pointcloud_to_laserscan` + `rf2o_laser_odometry` + Cartographer 2D SLAM + 按需 Nav2 导航）。
+   - 已解决关键实车坑：S 曲线 4WIS 零速转向预对齐与停稳缓冲、阿克曼 `W+Q / W+E` 最小半径（`0.85 m`）防跳自旋、反向主动平滑刹车、激光雷达车体外轮廓自滤除、静止里程计死区防数字孪生轮子抖动、遥控退回待机自动重发 `0x421` 切回 CAN 模式，以及内核 `can0` `rx_packets` 停流监测。
+   - 保留 **路线 A — Navis 导航系统桥接**（`navis_adapter.py`）作为可选后端（`backend.nav_driver: "navis"`）。
 
 5. **关于 `assets/urdf/` 与 `assets/calibration/`**
    - 已有本地 CAD 模型位于仓库外 `技术资料/月球车技术资料/月球车-3D模型/`（SolidWorks / STEP），官方 PiPER-X URDF 仓库为 `agilexrobotics/agx_arm_urdf`。

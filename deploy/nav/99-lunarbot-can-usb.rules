@@ -1,0 +1,4 @@
+# Disable USB autosuspend on all candleLight / gs_usb SocketCAN adapters (arms & chassis)
+# to prevent -EPROTO (-71) endpoint stalls during idle periods.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="606f", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="606f", TEST=="power/autosuspend", ATTR{power/autosuspend}="-1"

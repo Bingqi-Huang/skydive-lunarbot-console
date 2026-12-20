@@ -48,9 +48,14 @@ candump can_left | grep 2A1   # 抓机械臂状态帧
 
 > **关键约束**：启动 `skydive-lunarbot-console` 的真机模式（或运行回放/策略推理）前，**必须先双端关闭 WiFi 遥操服务（或拔掉主臂电源）**，防止主臂与控制台同时往从臂发控制帧造成剧烈震荡。
 
-### 3.1 参数与服务信息
-- 主端电脑：`192.168.0.246`；从端电脑：`192.168.1.30` *(注：与总手册 `192.168.1.102` 不一致，待实测核对)*
-- 左路：`can_left` / UDP `50050`；右路：`can_right` / UDP `50051`；CAN 速率 `1000000`
+### 3.1 参数与服务信息（`lunarbot-mini` 已于 2026-12-19 核对更新）
+- 主工控机（从端 `lunarbot-mini-pc`）：**`192.168.1.148`**（DHCP + 主路由 MAC `bc:fc:e7:dd:62:b5` 绑定，原 `192.168.1.30` / 文档旧 `192.168.1.102`）
+  - 已更新 `~/piper_wifi_bridge/piper_arm_trial.py` 第 358 行 `udp.bind(("192.168.1.148", udp_port))`（原文件备份为 `piper_arm_trial.py.bak_20261219`）
+  - 已更新主工控机桌面副本 `~/Desktop/PiPER主端遥操脚本/piper-leader-start.sh` 第 41 行 `--target 192.168.1.148`（原文件备份为 `.bak_20261219`）与两份 `PiPER-从端-使用说明.txt`
+- 主臂遥操电脑（主端）：原硬编码 **`192.168.0.246`**（与 `192.168.1.x` 不在同网段），**待接入 `LunarBot` 确认新 IP 后**：
+  1. 同步更新主工控机 `~/piper_wifi_bridge/piper_arm_trial.py` 第 116 行 `leader_address`
+  2. 将主臂遥操电脑上的 `~/Desktop/piper-leader-start.sh` 同步改为 `--target 192.168.1.148`
+- 左路：`can_left`（USB `3-3.2:1.0`）/ UDP `50050`；右路：`can_right`（USB `3-3.1.4:1.0`）/ UDP `50051`；CAN 速率 `1000000`
 - 状态文件：**保持从端 `~/piper_wifi_bridge/joint-reference-left.json` 和 `joint-reference-right.json` 原样，勿删勿改**
 
 ### 3.2 启停顺序与接管机制

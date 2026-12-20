@@ -6,6 +6,7 @@ interface TopBarProps {
   onSelectPage: (page: PageId) => void;
   wsConnected: boolean;
   telemetry: TelemetryFrame | null;
+  hasEstopAlert?: boolean;
   onEngageEStop: () => void;
   onReleaseEStop: () => void;
 }
@@ -29,6 +30,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectPage,
   wsConnected,
   telemetry,
+  hasEstopAlert = false,
   onEngageEStop,
   onReleaseEStop,
 }) => {
@@ -42,7 +44,6 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
           LunarBot
-          <span className="brand-tag">{telemetry?.backend_mode ?? "mock"}</span>
         </div>
         <nav className="tabs" aria-label="页面">
           {TABS.map((t, i) => (
@@ -74,11 +75,19 @@ export const TopBar: React.FC<TopBarProps> = ({
         </span>
         {telemetry && <span className="status mono">{telemetry.battery_pct.toFixed(0)}%</span>}
         {estop ? (
-          <button type="button" className="btn-release" onClick={onReleaseEStop}>
+          <button
+            type="button"
+            className={`btn-release ${hasEstopAlert ? "has-alert" : ""}`}
+            onClick={onReleaseEStop}
+          >
             解除急停
           </button>
         ) : (
-          <button type="button" className="btn-estop" onClick={onEngageEStop}>
+          <button
+            type="button"
+            className={`btn-estop ${hasEstopAlert ? "has-alert" : ""}`}
+            onClick={onEngageEStop}
+          >
             急停
             <kbd>Space</kbd>
           </button>

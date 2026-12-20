@@ -1,22 +1,72 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArmTrackpadControl,
+  type ArmDeltaVec,
+  type ArmRefFrame,
+  type ArmTwistVec,
+} from "../components/ArmTrackpadControl";
 import { CameraPanel } from "../components/CameraPanel";
+import { LiftControlPanel } from "../components/LiftControlPanel";
 import { Field, KV, Panel, Segmented } from "../components/ui";
 import type { RobotConsoleClient } from "../store/robotStore";
-import type { ArmState } from "../types";
+import type { ActionReceipt, ArmState } from "../types";
+
+const RobotViewport3D = lazy(() =>
+  import("../components/RobotViewport3D").then((m) => ({ default: m.RobotViewport3D }))
+);
 
 interface ManipulationPageProps {
   client: RobotConsoleClient;
 }
 
-type Preset = "home" | "stow" | "top_down" | "lift_test";
+type Preset =
+  | "ready"
+  | "fold"
+  | "home"
+  | "stow"
+  | "top_down"
+  | "lift_test"
+  | "look_forward"
+  | "look_inward"
+  | "look_outward";
 type KeyboardArmTarget = "off" | "left" | "right";
 type TwistAxis = "fx" | "bx" | "ly" | "ry" | "uz" | "dz" | "yw_p" | "yw_n" | "pt_u" | "pt_d" | "rl_p" | "rl_n";
 
-const ARM_SPEED_TIERS = [
-  { value: 0, label: "慢 35mm/s", lin: 0.035, rot: 0.30 },
-  { value: 1, label: "中 75mm/s", lin: 0.075, rot: 0.60 },
-  { value: 2, label: "快 120mm/s", lin: 0.120, rot: 1.00 },
+const ARM_FRAME_OPTIONS: { value: ArmRefFrame; label: string }[] = [
+  { value: "base", label: "基座系 Base" },
+  { value: "tool", label: "指尖系 Tool" },
 ];
+
+const ARM_STEP_LIN_OPTIONS = [
+  { value: 0.01, label: "1 cm" },
+  { value: 0.03, label: "3 cm" },
+  { value: 0.05, label: "5 cm" },
+];
+
+const ARM_STEP_ROT_OPTIONS = [
+  { value: 5, label: "5°" },
+  { value: 15, label: "15°" },
+];
+
+const ARM_SPEED_TIERS = [
+  { value: 0, label: "慢 70", lin: 0.070, rot: 0.35 },
+  { value: 1, label: "中 120", lin: 0.120, rot: 0.55 },
+  { value: 2, label: "快 180", lin: 0.180, rot: 0.80 },
+];
+
+const GRIPPER_FORCE_OPTIONS = [
+  { value: 0.6, label: "轻 0.6N" },
+  { value: 1.2, label: "中 1.2N" },
+  { value: 2.2, label: "强 2.2N" },
+];
+
+const GRIPPER_STATE_META: Record<string, { label: string; cls: string }> = {
+  open: { label: "已张开", cls: "lift-pill" },
+  closing: { label: "闭合中", cls: "lift-pill lift-pill-warn" },
+  holding: { label: "已夹持", cls: "lift-pill lift-pill-ok" },
+  closed_empty: { label: "空合", cls: "lift-pill" },
+  positioning: { label: "定位", cls: "lift-pill" },
+};
 
 const KEY_TO_AXIS: Record<string, TwistAxis> = {
   w: "fx",
@@ -33,7 +83,7 @@ const KEY_TO_AXIS: Record<string, TwistAxis> = {
   l: "rl_n",
 };
 
-function axesToTwist(axes: Set<TwistAxis>, linSpeed: number, rotSpeed: number) {
+function axesToTwist(axes: Set<TwistAxis>, linSpeed: number, rotSpeed: number): ArmTwistVec {
   const dx = (axes.has("fx") ? 1 : 0) - (axes.has("bx") ? 1 : 0);
   const dy = (axes.has("ly") ? 1 : 0) - (axes.has("ry") ? 1 : 0);
   const dz = (axes.has("uz") ? 1 : 0) - (axes.has("dz") ? 1 : 0);
@@ -59,7 +109,7 @@ interface ArmPanelProps {
   estopDisabled: boolean;
   keyboardActive: boolean;
   onToggleKeyboard: () => void;
-  sendCommand: (payload: Record<string, unknown>) => Promise<unknown>;
+  sendCommand: (payload: Record<string, unknown>) => Promise<ActionReceipt>;
   sendStream: (payload: Record<string, unknown>) => void;
 }
 
@@ -72,61 +122,88 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
   sendCommand,
   sendStream,
 }) => {
+  const [refFrame, setRefFrame] = useState<ArmRefFrame>("base");
+  const [stepLinM, setStepLinM] = useState(0.03);
+  const [stepRotDeg, setStepRotDeg] = useState(15);
   const [tierIdx, setTierIdx] = useState(1);
-  const [activeAxes, setActiveAxes] = useState<Set<TwistAxis>>(() => new Set());
+  const [gripForceN, setGripForceN] = useState(1.2);
+  const [rejectMsg, setRejectMsg] = useState<string | null>(null);
 
   const heldKeysRef = useRef<Set<TwistAxis>>(new Set());
-  const heldPointersRef = useRef<Map<number, TwistAxis>>(new Map());
-  const timerRef = useRef<number | null>(null);
+  const kbTimerRef = useRef<number | null>(null);
+  const rejectTimerRef = useRef<number | null>(null);
+
+  const refFrameRef = useRef<ArmRefFrame>(refFrame);
+  refFrameRef.current = refFrame;
   const tierIdxRef = useRef(tierIdx);
   tierIdxRef.current = tierIdx;
   const estopRef = useRef(estopDisabled);
   estopRef.current = estopDisabled;
 
-  const computeUnion = useCallback((): Set<TwistAxis> => {
-    const u = new Set<TwistAxis>(heldKeysRef.current);
-    for (const ax of heldPointersRef.current.values()) {
-      u.add(ax);
+  const showReject = useCallback((msg: string) => {
+    setRejectMsg(msg);
+    if (rejectTimerRef.current !== null) {
+      window.clearTimeout(rejectTimerRef.current);
     }
-    return u;
+    rejectTimerRef.current = window.setTimeout(() => {
+      setRejectMsg(null);
+      rejectTimerRef.current = null;
+    }, 5500);
   }, []);
 
-  const stopStream = useCallback(
-    (emitZero: boolean) => {
-      if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-      if (emitZero) {
-        sendStream({
-          cmd: "arm_twist",
-          arm: side,
-          vx: 0,
-          vy: 0,
-          vz: 0,
-          wx: 0,
-          wy: 0,
-          wz: 0,
-          duration_s: 0.1,
-        });
+  const dispatchCommand = useCallback(
+    async (payload: Record<string, unknown>) => {
+      try {
+        const receipt = await sendCommand(payload);
+        if (receipt && !receipt.ok) {
+          showReject(receipt.message || "指令被安全防护拒绝");
+        } else {
+          setRejectMsg(null);
+        }
+      } catch (err) {
+        showReject(err instanceof Error ? err.message : "指令发送失败");
       }
     },
-    [sendStream, side]
+    [sendCommand, showReject]
   );
 
-  const syncStreaming = useCallback(() => {
+  const emitZeroTwist = useCallback(() => {
+    sendStream({
+      cmd: "arm_twist",
+      arm: side,
+      frame: refFrameRef.current,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      wx: 0,
+      wy: 0,
+      wz: 0,
+      duration_s: 0.1,
+    });
+  }, [sendStream, side]);
+
+  const stopKeyboardStream = useCallback(
+    (emitZero: boolean) => {
+      if (kbTimerRef.current !== null) {
+        window.clearInterval(kbTimerRef.current);
+        kbTimerRef.current = null;
+      }
+      if (emitZero) {
+        emitZeroTwist();
+      }
+    },
+    [emitZeroTwist]
+  );
+
+  const syncKeyboardStreaming = useCallback(() => {
     if (estopRef.current) {
       heldKeysRef.current.clear();
-      heldPointersRef.current.clear();
-      setActiveAxes(new Set());
-      stopStream(true);
+      stopKeyboardStream(true);
       return;
     }
 
-    const union = computeUnion();
-    setActiveAxes(union);
     const tier = ARM_SPEED_TIERS[tierIdxRef.current] ?? ARM_SPEED_TIERS[1];
-    const twist = axesToTwist(union, tier.lin, tier.rot);
+    const twist = axesToTwist(heldKeysRef.current, tier.lin, tier.rot);
     const moving =
       Math.abs(twist.vx) > 1e-4 ||
       Math.abs(twist.vy) > 1e-4 ||
@@ -136,14 +213,13 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
       Math.abs(twist.wz) > 1e-4;
 
     if (!moving) {
-      stopStream(true);
+      stopKeyboardStream(true);
       return;
     }
 
     const emit = () => {
-      const cur = computeUnion();
       const t = ARM_SPEED_TIERS[tierIdxRef.current] ?? ARM_SPEED_TIERS[1];
-      const tw = axesToTwist(cur, t.lin, t.rot);
+      const tw = axesToTwist(heldKeysRef.current, t.lin, t.rot);
       if (
         Math.abs(tw.vx) < 1e-4 &&
         Math.abs(tw.vy) < 1e-4 &&
@@ -152,51 +228,53 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
         Math.abs(tw.wy) < 1e-4 &&
         Math.abs(tw.wz) < 1e-4
       ) {
-        stopStream(true);
+        stopKeyboardStream(true);
         return;
       }
-      sendStream({ cmd: "arm_twist", arm: side, ...tw, duration_s: 0.22 });
+      sendStream({
+        cmd: "arm_twist",
+        arm: side,
+        frame: refFrameRef.current,
+        ...tw,
+        duration_s: 0.22,
+      });
     };
 
     emit();
-    if (timerRef.current === null) {
-      timerRef.current = window.setInterval(emit, 50);
+    if (kbTimerRef.current === null) {
+      kbTimerRef.current = window.setInterval(emit, 50);
     }
-  }, [computeUnion, sendStream, side, stopStream]);
+  }, [sendStream, side, stopKeyboardStream]);
 
-  const releaseAll = useCallback(() => {
-    if (heldKeysRef.current.size === 0 && heldPointersRef.current.size === 0 && timerRef.current === null) {
-      return;
-    }
+  const releaseKeyboard = useCallback(() => {
+    if (heldKeysRef.current.size === 0 && kbTimerRef.current === null) return;
     heldKeysRef.current.clear();
-    heldPointersRef.current.clear();
-    setActiveAxes(new Set());
-    stopStream(true);
-  }, [stopStream]);
+    stopKeyboardStream(true);
+  }, [stopKeyboardStream]);
 
   useEffect(() => {
-    if (estopDisabled) releaseAll();
-  }, [estopDisabled, releaseAll]);
+    if (estopDisabled) releaseKeyboard();
+  }, [estopDisabled, releaseKeyboard]);
 
   useEffect(() => {
-    const onBlurOrHide = () => {
-      if (document.hidden) releaseAll();
+    const onVis = () => {
+      if (document.hidden) releaseKeyboard();
     };
-    window.addEventListener("blur", releaseAll);
-    document.addEventListener("visibilitychange", onBlurOrHide);
+    window.addEventListener("blur", releaseKeyboard);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
-      window.removeEventListener("blur", releaseAll);
-      document.removeEventListener("visibilitychange", onBlurOrHide);
-      releaseAll();
+      window.removeEventListener("blur", releaseKeyboard);
+      document.removeEventListener("visibilitychange", onVis);
+      if (rejectTimerRef.current !== null) {
+        window.clearTimeout(rejectTimerRef.current);
+      }
+      releaseKeyboard();
     };
-  }, [releaseAll]);
+  }, [releaseKeyboard]);
 
   useEffect(() => {
     if (!keyboardActive) {
-      if (heldKeysRef.current.size > 0) {
-        heldKeysRef.current.clear();
-        syncStreaming();
-      }
+      releaseKeyboard();
       return;
     }
 
@@ -212,14 +290,14 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
       e.preventDefault();
       if (!heldKeysRef.current.has(ax)) {
         heldKeysRef.current.add(ax);
-        syncStreaming();
+        syncKeyboardStreaming();
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       const ax = KEY_TO_AXIS[e.key.toLowerCase()];
       if (ax && heldKeysRef.current.delete(ax)) {
-        syncStreaming();
+        syncKeyboardStreaming();
       }
     };
 
@@ -228,241 +306,391 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      if (heldKeysRef.current.size > 0) {
-        heldKeysRef.current.clear();
-        syncStreaming();
-      }
+      releaseKeyboard();
     };
-  }, [keyboardActive, syncStreaming]);
+  }, [keyboardActive, releaseKeyboard, syncKeyboardStreaming]);
 
-  const holdProps = (axis: TwistAxis) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (estopDisabled) return;
-      e.preventDefault();
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore synthetic events
-      }
-      heldPointersRef.current.set(e.pointerId, axis);
-      syncStreaming();
+  const handleTrackpadTwist = useCallback(
+    (tw: ArmTwistVec) => {
+      sendStream({
+        cmd: "arm_twist",
+        arm: side,
+        frame: refFrameRef.current,
+        ...tw,
+        duration_s: 0.22,
+      });
     },
-    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (heldPointersRef.current.delete(e.pointerId)) syncStreaming();
-    },
-    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (heldPointersRef.current.delete(e.pointerId)) syncStreaming();
-    },
-    onLostPointerCapture: (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (heldPointersRef.current.delete(e.pointerId)) syncStreaming();
-    },
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  });
+    [sendStream, side]
+  );
 
-  const preset = (p: Preset) => void sendCommand({ cmd: "arm_preset", arm: side, preset: p });
-  const grip = (action: "open" | "close") => void sendCommand({ cmd: "arm_gripper", arm: side, action });
+  const handleTrackpadDelta = useCallback(
+    (delta: ArmDeltaVec) => {
+      void dispatchCommand({
+        cmd: "arm_delta",
+        arm: side,
+        frame: refFrameRef.current,
+        ...delta,
+        speed_ratio: 0.5,
+      });
+    },
+    [dispatchCommand, side]
+  );
 
+  const preset = (p: Preset) => void dispatchCommand({ cmd: "arm_preset", arm: side, preset: p });
+  const grip = (action: "open" | "close") =>
+    void dispatchCommand({ cmd: "arm_gripper", arm: side, action, force_n: gripForceN });
+  const outSign = side === "left" ? 1 : -1;
+  const baseYawDelta = (outwardDeg: number) =>
+    void dispatchCommand({ cmd: "arm_base_yaw", arm: side, delta_deg: outwardDeg * outSign });
+  const baseYawTarget = (outwardDeg: number) =>
+    void dispatchCommand({ cmd: "arm_base_yaw", arm: side, target_deg: outwardDeg * outSign });
+  const j1Deg = arm ? Math.round(((arm.joints_rad[0] ?? 0) * 180) / Math.PI) : null;
+
+  const tier = ARM_SPEED_TIERS[tierIdx] ?? ARM_SPEED_TIERS[1];
   const pose = arm?.end_pose;
   const vel = arm?.tcp_vel_base;
+  const posture = arm?.posture_state ?? "folded";
+  const sMin = arm?.min_singular_value;
+
+  let postureLabel = "折叠态";
+  let posturePillClass = "lift-pill lift-pill-warn";
+  if (posture === "ready") {
+    postureLabel = "工作就绪";
+    posturePillClass = "lift-pill lift-pill-ok";
+  } else if (posture === "transitioning") {
+    postureLabel = "平滑展开中";
+    posturePillClass = "lift-pill lift-pill-warn";
+  }
+
+  let sMinTone: "warn" | "danger" | undefined;
+  let sMinText = "—";
+  if (typeof sMin === "number") {
+    if (sMin < 0.03) {
+      sMinTone = "danger";
+      sMinText = `${sMin.toFixed(3)} · 奇异`;
+    } else if (sMin < 0.08) {
+      sMinTone = "warn";
+      sMinText = `${sMin.toFixed(3)} · ${posture === "folded" ? "折叠" : "偏低"}`;
+    } else {
+      sMinText = `${sMin.toFixed(3)} · 良好`;
+    }
+  }
+
+  const activeAlert =
+    rejectMsg ||
+    (arm?.collision_blocked ||
+    arm?.ik_status === "rejected_collision" ||
+    arm?.ik_status === "rejected_ik" ||
+    arm?.ik_status === "feedback_lost" ||
+    arm?.ik_status === "diverged"
+      ? arm?.warning
+      : null);
+
+  const tcpSummary = pose
+    ? `TCP ${(pose.x * 1000).toFixed(0)}, ${(pose.y * 1000).toFixed(0)}, ${(pose.z * 1000).toFixed(0)}`
+    : "TCP —";
 
   return (
     <Panel
       title={side === "left" ? "左臂" : "右臂"}
       extra={
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="arm-head-tools">
+          <span className={posturePillClass}>{postureLabel}</span>
           <button
             type="button"
             className={`tool ${keyboardActive ? "on" : ""}`}
-            title="开启后可用 WASD/RF 平移，QE/IK/JL 旋转"
+            aria-pressed={keyboardActive}
+            title={`开启后可用 WASD/RF 平移，QE/IK/JL 旋转（按当前${refFrame === "tool" ? "指尖系 Tool" : "基座系 Base"}）`}
             onClick={onToggleKeyboard}
           >
             键盘
           </button>
-          <span className="mono">Base 微分</span>
+          <button
+            type="button"
+            className="tool"
+            title="清除机械臂关节故障/待机状态并恢复双臂使能（原地锁住当前位置，不会乱跳）"
+            onClick={() => void dispatchCommand({ cmd: "estop", engage: false, reason: "clear_and_reenable" })}
+          >
+            清错恢复
+          </button>
         </div>
       }
+      className="arm-panel"
       fill
       scroll
     >
-      <Field label="微分速度档位" aside="按住持续跟踪">
-        <Segmented<number>
-          options={ARM_SPEED_TIERS.map((t) => ({ value: t.value, label: t.label }))}
-          value={tierIdx}
-          onChange={setTierIdx}
-        />
-      </Field>
+      {arm && !arm.enabled && (
+        <div
+          className="arm-alert"
+          role="alert"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px" }}
+        >
+          <span>{arm.warning || `${side === "left" ? "左臂" : "右臂"}未使能，请扶稳后点击清错恢复`}</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary btn-emph"
+            onClick={() => void dispatchCommand({ cmd: "estop", engage: false, reason: "clear_and_reenable" })}
+          >
+            清错并恢复使能
+          </button>
+        </div>
+      )}
 
-      <div className="arm-pad">
-        <button
-          type="button"
-          className={`btn ${activeAxes.has("fx") ? "held" : ""}`}
-          style={{ gridColumn: 2, gridRow: 1 }}
-          disabled={estopDisabled}
-          {...holdProps("fx")}
-        >
-          前 X+
-        </button>
-        <button
-          type="button"
-          className={`btn ${activeAxes.has("ly") ? "held" : ""}`}
-          style={{ gridColumn: 1, gridRow: 2 }}
-          disabled={estopDisabled}
-          {...holdProps("ly")}
-        >
-          左 Y+
-        </button>
-        <div className="pad-hint" style={{ gridColumn: 2, gridRow: 2 }}>
-          XY
-        </div>
-        <button
-          type="button"
-          className={`btn ${activeAxes.has("ry") ? "held" : ""}`}
-          style={{ gridColumn: 3, gridRow: 2 }}
-          disabled={estopDisabled}
-          {...holdProps("ry")}
-        >
-          右 Y−
-        </button>
-        <button
-          type="button"
-          className={`btn ${activeAxes.has("bx") ? "held" : ""}`}
-          style={{ gridColumn: 2, gridRow: 3 }}
-          disabled={estopDisabled}
-          {...holdProps("bx")}
-        >
-          后 X−
-        </button>
-        <button
-          type="button"
-          className={`btn btn-z ${activeAxes.has("uz") ? "held" : ""}`}
-          style={{ gridColumn: 4, gridRow: 1 }}
-          disabled={estopDisabled}
-          {...holdProps("uz")}
-        >
-          上 Z+
-        </button>
-        <div className="pad-hint z" style={{ gridColumn: 4, gridRow: 2 }}>
-          Z
-        </div>
-        <button
-          type="button"
-          className={`btn btn-z ${activeAxes.has("dz") ? "held" : ""}`}
-          style={{ gridColumn: 4, gridRow: 3 }}
-          disabled={estopDisabled}
-          {...holdProps("dz")}
-        >
-          下 Z−
-        </button>
+      <div className="arm-mode-strip">
+        <Field label="参考坐标系" aside={refFrame === "tool" ? "沿指尖/腕相机" : "相对机身固定"}>
+          <Segmented<ArmRefFrame> options={ARM_FRAME_OPTIONS} value={refFrame} onChange={setRefFrame} />
+        </Field>
+
+        <Field label="拖拽速度 (mm/s)">
+          <Segmented<number>
+            options={ARM_SPEED_TIERS.map((t) => ({ value: t.value, label: t.label }))}
+            value={tierIdx}
+            onChange={setTierIdx}
+          />
+        </Field>
       </div>
 
-      <Field label="姿态角速度 (Base 系)">
-        <div className="btn-grid-3">
-          <button
-            type="button"
-            className={`btn btn-rot ${activeAxes.has("yw_p") ? "held" : ""}`}
-            disabled={estopDisabled}
-            {...holdProps("yw_p")}
-          >
-            偏航 ↺
-          </button>
-          <button
-            type="button"
-            className={`btn btn-rot ${activeAxes.has("pt_u") ? "held" : ""}`}
-            disabled={estopDisabled}
-            {...holdProps("pt_u")}
-          >
-            俯仰 仰
-          </button>
-          <button
-            type="button"
-            className={`btn btn-rot ${activeAxes.has("rl_p") ? "held" : ""}`}
-            disabled={estopDisabled}
-            {...holdProps("rl_p")}
-          >
-            横滚 ↺
-          </button>
-          <button
-            type="button"
-            className={`btn btn-rot ${activeAxes.has("yw_n") ? "held" : ""}`}
-            disabled={estopDisabled}
-            {...holdProps("yw_n")}
-          >
-            偏航 ↻
-          </button>
-          <button
-            type="button"
-            className={`btn btn-rot ${activeAxes.has("pt_d") ? "held" : ""}`}
-            disabled={estopDisabled}
-            {...holdProps("pt_d")}
-          >
-            俯仰 俯
-          </button>
-          <button
-            type="button"
-            className={`btn btn-rot ${activeAxes.has("rl_n") ? "held" : ""}`}
-            disabled={estopDisabled}
-            {...holdProps("rl_n")}
-          >
-            横滚 ↻
-          </button>
-        </div>
-      </Field>
+      <ArmTrackpadControl
+        side={side}
+        frame={refFrame}
+        speedLinMps={tier.lin}
+        speedRotRps={tier.rot}
+        stepLinM={stepLinM}
+        stepRotDeg={stepRotDeg}
+        disabled={estopDisabled}
+        onEmitTwist={handleTrackpadTwist}
+        onStopTwist={emitZeroTwist}
+        onEmitDelta={handleTrackpadDelta}
+      />
 
       <div className="divider" />
 
-      <Field label="夹爪" aside={arm ? `${(arm.gripper_width_m * 1000).toFixed(0)} mm` : "—"}>
+      <Field
+        label="夹爪 (力阈值闭环)"
+        aside={
+          arm ? (
+            <span className="grip-aside">
+              <span className="mono">
+                {(arm.gripper_width_m * 1000).toFixed(0)}mm · {(arm.gripper_force_n ?? 0).toFixed(2)}N
+              </span>
+              <span className={(GRIPPER_STATE_META[arm.gripper_state ?? "closed_empty"] ?? GRIPPER_STATE_META.closed_empty).cls}>
+                {(GRIPPER_STATE_META[arm.gripper_state ?? "closed_empty"] ?? GRIPPER_STATE_META.closed_empty).label}
+              </span>
+            </span>
+          ) : (
+            "—"
+          )
+        }
+      >
         <div className="meter">
           <i style={{ width: `${arm?.gripper_pct ?? 0}%` }} />
         </div>
+        <div className="grip-force-seg">
+          <Segmented<number> options={GRIPPER_FORCE_OPTIONS} value={gripForceN} onChange={setGripForceN} />
+        </div>
       </Field>
       <div className="btn-row">
-        <button type="button" className="btn btn-soft" disabled={estopDisabled} onClick={() => grip("open")}>
+        <button
+          type="button"
+          className="btn btn-soft btn-sm btn-emph"
+          disabled={estopDisabled}
+          onClick={() => grip("open")}
+        >
           张开
         </button>
-        <button type="button" className="btn btn-primary" disabled={estopDisabled} onClick={() => grip("close")}>
-          闭合
+        <button
+          type="button"
+          className="btn btn-primary btn-sm btn-emph"
+          disabled={estopDisabled}
+          title="持续闭合直至达到目标夹持力阈值并锁定保持；欠力自动补紧"
+          onClick={() => grip("close")}
+        >
+          力控闭合
         </button>
       </div>
+      {arm?.gripper_fault && <p className="note note-danger">夹爪保护：{arm.gripper_fault}</p>}
 
-      <Field label="预设姿态">
-        <div className="btn-grid-2">
-          <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("top_down")}>
-            俯视预抓
+      <Field label="核心姿态">
+        <div className="btn-grid-3 arm-look-grid">
+          <button
+            type="button"
+            className={`btn btn-sm btn-emph ${posture === "folded" ? "btn-primary" : "btn-soft"}`}
+            disabled={estopDisabled}
+            onClick={() => preset("ready")}
+          >
+            展开工作位
           </button>
-          <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("lift_test")}>
-            试提 5 cm
+          <button
+            type="button"
+            className="btn btn-soft btn-sm btn-emph"
+            disabled={estopDisabled}
+            title="移动至桌面俯视预抓取姿态（夹爪垂直向下，便于桌面目标抓取）"
+            onClick={() => preset("top_down")}
+          >
+            桌面预抓
           </button>
-          <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("stow")}>
-            收臂
-          </button>
-          <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("home")}>
-            归位
+          <button
+            type="button"
+            className="btn btn-sm btn-emph"
+            disabled={estopDisabled}
+            onClick={() => preset("fold")}
+          >
+            折叠收纳
           </button>
         </div>
       </Field>
 
-      <div className="kv-list">
-        <KV
-          label="TCP 位置 (mm)"
-          value={pose ? `${(pose.x * 1000).toFixed(0)}, ${(pose.y * 1000).toFixed(0)}, ${(pose.z * 1000).toFixed(0)}` : "—"}
-        />
-        <KV
-          label="TCP 速度 (mm/s)"
-          value={vel ? `${(vel[0] * 1000).toFixed(0)}, ${(vel[1] * 1000).toFixed(0)}, ${(vel[2] * 1000).toFixed(0)}` : "—"}
-        />
-        <KV label="夹爪朝下偏角" value={arm ? `${arm.deg_from_down.toFixed(1)}°` : "—"} />
-      </div>
-      {arm?.warning && <p className="note note-warn">{arm.warning}</p>}
+      <Field
+        label="基座外旋 (J1)"
+        aside={
+          <span className="mono">
+            {j1Deg !== null ? `J1 ${j1Deg >= 0 ? `+${j1Deg}` : j1Deg}° · ±149°` : "±149°"}
+          </span>
+        }
+      >
+        <div className="btn-grid-2" style={{ marginBottom: "6px" }}>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm btn-emph"
+            disabled={estopDisabled}
+            title="向机身外侧平滑旋转基座 20°（最大 ±149.5°，注意腕部相机线束余量）"
+            onClick={() => baseYawDelta(20)}
+          >
+            外旋 +20°
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={estopDisabled}
+            title="向机身前方平滑转回 20°"
+            onClick={() => baseYawDelta(-20)}
+          >
+            内旋 -20°
+          </button>
+        </div>
+        <div className="btn-grid-3 arm-look-grid">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={estopDisabled}
+            title="将基座转回正前方工作角"
+            onClick={() => baseYawTarget(9)}
+          >
+            正前
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-emph"
+            disabled={estopDisabled}
+            title="向外侧旋转至 90°（面向机身侧面）"
+            onClick={() => baseYawTarget(90)}
+          >
+            侧方 90°
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-emph"
+            disabled={estopDisabled}
+            title="向外侧旋转至 135°（面向机身侧后方，注意腕部相机线束余量）"
+            onClick={() => baseYawTarget(135)}
+          >
+            侧后 135°
+          </button>
+        </div>
+      </Field>
+
+      {activeAlert ? (
+        <p className="note note-danger">{activeAlert}</p>
+      ) : arm?.warning ? (
+        <p className="note note-warn">{arm.warning}</p>
+      ) : null}
+
+      <details className="disclosure">
+        <summary>
+          <span className="disclosure-title">高级参数与视角</span>
+          <span className="disclosure-meta mono">
+            点按 {(stepLinM * 100).toFixed(0)}cm / {stepRotDeg}°
+          </span>
+        </summary>
+        <div className="disclosure-body">
+          <div className="arm-step-row">
+            <Field label="点按平移">
+              <Segmented<number> options={ARM_STEP_LIN_OPTIONS} value={stepLinM} onChange={setStepLinM} />
+            </Field>
+            <Field label="点按旋转" className="arm-rot-step-field">
+              <Segmented<number> options={ARM_STEP_ROT_OPTIONS} value={stepRotDeg} onChange={setStepRotDeg} />
+            </Field>
+          </div>
+
+          <Field label="辅助姿态">
+            <div className="btn-grid-2">
+              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("top_down")}>
+                俯视预抓
+              </button>
+              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("lift_test")}>
+                试提 5 cm
+              </button>
+            </div>
+          </Field>
+
+          <Field label="腕部相机视角">
+            <div className="btn-grid-3 arm-look-grid">
+              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("look_forward")}>
+                前视
+              </button>
+              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("look_inward")}>
+                内看
+              </button>
+              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("look_outward")}>
+                外看
+              </button>
+            </div>
+          </Field>
+        </div>
+      </details>
+
+      <details className="disclosure">
+        <summary>
+          <span className="disclosure-title">详细遥测</span>
+          <span
+            className={`disclosure-meta mono ${
+              sMinTone === "danger" ? "tone-danger" : sMinTone === "warn" ? "tone-warn" : ""
+            }`}
+          >
+            {tcpSummary}
+          </span>
+        </summary>
+        <div className="disclosure-body">
+          <div className="kv-list">
+            <KV
+              label="指尖 TCP (mm)"
+              value={
+                pose
+                  ? `${(pose.x * 1000).toFixed(0)}, ${(pose.y * 1000).toFixed(0)}, ${(pose.z * 1000).toFixed(0)}`
+                  : "—"
+              }
+            />
+            <KV label="可操作度 (σ_min)" value={sMinText} tone={sMinTone} />
+            <KV label="夹爪朝下偏角" value={arm ? `${arm.deg_from_down.toFixed(1)}°` : "—"} />
+            <KV
+              label="TCP 速度 (mm/s)"
+              value={
+                vel
+                  ? `${(vel[0] * 1000).toFixed(0)}, ${(vel[1] * 1000).toFixed(0)}, ${(vel[2] * 1000).toFixed(0)}`
+                  : "—"
+              }
+            />
+          </div>
+        </div>
+      </details>
     </Panel>
   );
 };
 
 export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) => {
   const { telemetry, sendCommand, sendStream, queryDepth } = client;
-  const [liftStep, setLiftStep] = useState(0.05);
   const [kbTarget, setKbTarget] = useState<KeyboardArmTarget>("off");
   const estopDisabled = telemetry?.action_state === "ESTOP";
-  const send = (payload: Record<string, unknown>) => void sendCommand(payload);
 
   return (
     <div className="layout layout-manip">
@@ -477,53 +705,34 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
       />
 
       <div className="column">
-        <CameraPanel
-          cameraId="scene"
-          title="中央场景相机"
-          subtitle="双臂工作区"
-          showDepthToggle
-          onQueryDepth={queryDepth}
-          className="cam-scene-main"
-        />
+        <div className="stage-top-split cam-scene-main">
+          <CameraPanel
+            cameraId="scene"
+            title="中央场景相机"
+            subtitle="双臂工作区"
+            showDepthToggle
+            onQueryDepth={queryDepth}
+          />
+          <Suspense fallback={<section className="cam viewport-3d"><div className="viewport-overlay">加载三维引擎…</div></section>}>
+            <RobotViewport3D
+              telemetry={telemetry}
+              title="双臂三维模型"
+              subtitle="实时关节 · 自碰撞高亮"
+              defaultPreset="arms"
+            />
+          </Suspense>
+        </div>
         <div className="wrist-row">
           <CameraPanel cameraId="left_wrist" title="左腕相机" showDepthToggle onQueryDepth={queryDepth} />
           <CameraPanel cameraId="right_wrist" title="右腕相机" showDepthToggle onQueryDepth={queryDepth} />
         </div>
 
-        <Panel className="lift-panel">
-          <div className="lift-readout">
-            <span>
-              <span className="label">升降</span>
-              <span className="big">{telemetry ? (telemetry.lift.height_m * 100).toFixed(1) : "—"}</span>
-              <span className="label"> cm</span>
-            </span>
-            <span>
-              <span className="label">双臂间距</span>
-              <span className={`mono ${telemetry?.safety.gap_warn ? "tone-danger" : ""}`}>
-                {telemetry ? `${(telemetry.safety.dual_arm_gap_m * 100).toFixed(1)} cm` : "—"}
-              </span>
-            </span>
-          </div>
-          <div className="lift-controls">
-            <Segmented<number>
-              options={[0.02, 0.05, 0.1].map((v) => ({ value: v, label: `${(v * 100).toFixed(0)} cm` }))}
-              value={liftStep}
-              onChange={setLiftStep}
-            />
-            <button type="button" className="btn btn-z" disabled={estopDisabled} onClick={() => send({ cmd: "lift", mode: "step", delta_m: liftStep })}>
-              升高
-            </button>
-            <button type="button" className="btn btn-z" disabled={estopDisabled} onClick={() => send({ cmd: "lift", mode: "step", delta_m: -liftStep })}>
-              降低
-            </button>
-            <button type="button" className="btn" disabled={estopDisabled} onClick={() => send({ cmd: "lift", mode: "preset", preset: "table" })}>
-              桌面位
-            </button>
-            <button type="button" className="btn" disabled={estopDisabled} onClick={() => send({ cmd: "lift", mode: "preset", preset: "travel" })}>
-              行走位
-            </button>
-          </div>
-        </Panel>
+        <LiftControlPanel
+          telemetry={telemetry}
+          sendCommand={sendCommand}
+          variant="wide"
+          showDualArmShortcuts
+        />
       </div>
 
       <ArmPanel

@@ -2,14 +2,26 @@
 # Copy to configs/robot.yaml to override locally (gitignored).
 
 network:
-  portal_host: "127.0.0.1"      # Verify onboard IP via `ip a` (Navis default: 192.168.1.102; WiFi teleop note: 192.168.1.30)
+  portal_host: "127.0.0.1"      # lunarbot-mini main PC: 192.168.1.148 (Navis host: 192.168.1.33, LiDAR: 192.168.1.200)
   portal_port: 8100
   mac_console_host: "127.0.0.1"
   mac_console_port: 8000
 
 backend:
   mode: "mock"                  # "mock" | "real"
+  nav_driver: "ros"             # "ros" | "navis"
+  camera_driver: "auto"         # "auto" (uses ros_realsense in navis mode) | "ros_realsense" | "placeholder"
   ros_distro: "humble"          # "humble" | "jazzy" | "iron" | "noetic"
+
+navis:
+  host: "192.168.1.33"          # Dedicated Navis host IP (lunarbot-mini)
+  http_port: 80                 # 80 (/apiUrl via nginx) or 8880 (Tornado direct)
+  api_prefix: "/apiUrl"
+  ws_port: 9090
+  username: "agilex"
+  password_encoded: "NTdhMTE5NGNiMDczY2U4YjNiYjM2NWU0YjgwNWE5YWU="
+  default_map_name: ""          # Optional remote map to preload on startup (e.g. "xbt")
+  auto_mapping_on_explore: true # Auto-start record_and_map & build live occupancy map while exploring
 
 ros:
   # Note: Ranger Mini 3.0 `ranger_ros2` switches to PARALLEL mode when linear.y != 0 (ignoring angular.z).
@@ -45,24 +57,43 @@ base:
   max_wz_rps: 0.80
 
 lift:
-  driver: "ros_topic"           # "ros_topic" | "noop"
+  driver: "ids850pro_ros2"      # "ids850pro_ros2" | "ros_topic" | "noop"
   min_height_m: 0.00
-  max_height_m: 0.50
+  max_height_m: 0.69
   default_step_m: 0.05
+  left_namespace: "/lift/left/ids850pro"
+  right_namespace: "/lift/right/ids850pro"
   presets:
-    travel: 0.05
+    travel: 0.00
     table: 0.30
-    high: 0.45
+    high: 0.60
 
 arms:
-  driver: "pyagxarm"            # "pyagxarm" | "piper_sdk" | "piper_ros"
+  driver: "pyagxarm"            # "pyagxarm" | "piper_sdk" | "piper_ros" | "noop"
   pyagxarm_robot: "piper_x"
   pyagxarm_firmware: "default"  # "default" (≤S-V1.8-2) | "v183" | "v188" | "v189" (check arm.get_firmware())
   can_interface_type: "socketcan"
   motion_backend: "joint_stream" # "joint_stream" (MOVE J + diff/bounded IK) | "endpose" (MOVE P)
+  tcp_offset_z_m: 0.1425        # CAD-exact flange -> closed fingertip TCP (0.0045 + 0.138 m)
+  auto_stop_conflicting_teleop: true  # Stop piper-{left,right}-follower before opening CAN
+  preset_max_joint_vel_rad_s: 0.45    # Smooth cosine trajectory velocity cap for fold/ready/presets
   ori_flex_deg: 15.0
   gripper_max_width_m: 0.10     # Piper-X large two-finger gripper: 0-100 mm
-  gripper_force_n: 1.0          # pyAgxArm / agx_arm_ros valid range: [0.5, 3.0] N
+  gripper_force_n: 1.2          # Closed-loop force threshold default (pyAgxArm valid range: [0.5, 3.0] N)
+  gripper_close_speed_mps: 0.08 # Active force-seeking close speed (m/s)
+  gripper_retighten_speed_mps: 0.025 # Gentle retighten speed when holding force drops below 75% threshold
+  gripper_hold_preload_m: 0.002 # 2 mm elastic preload below measured contact width on lock-in
+  # CAD-exact arm base mounts at q_lift=0 in base_link (assets/calibration/piperx_site.yaml)
+  mount_left_in_base_link: [0.4155, 0.201, 0.111998]
+  mount_right_in_base_link: [0.4155, -0.201, 0.111998]
+  # CAD-verified collision-free named presets (left arm; right arm mirrors J1 & J5)
+  presets:
+    fold: [0.0, 0.0, 0.0, 0.64, 0.0, 0.0]
+    ready: [0.15, 1.30, -1.35, 0.35, 0.0, 0.0]
+    top_down: [0.15, 1.45, -1.45, 1.25, 0.0, 0.0]
+    look_forward: [0.15, 1.30, -1.35, 0.18, 0.0, 0.0]
+    look_inward: [0.15, 1.30, -1.35, 0.35, 0.55, 0.0]
+    look_outward: [0.15, 1.30, -1.35, 0.35, -0.55, 0.0]
   # Default MDH & joint limits in piperx_ik.py match official Piper-X (verified vs agx_arm_urdf).
   # Override below only after hardware recalibration:
   # mdh:
@@ -71,43 +102,46 @@ arms:
   #   theta_offset: [3.1415927, 0.1357866, 2.8380799, 0.0806342, 1.5707963, 0.0]
   #   d: [0.123, 0.0, 0.0, 0.0, 0.0, 0.03526]
   # joint_limits: [[-2.617994, 2.617994], [0.0, 3.141593], [-2.967060, 0.0], [-1.553344, 1.553344], [-1.553344, 1.553344], [-2.879793, 2.879793]]
-  # Flange -> AgxGripper fingertip reference offset is ~0.1425 m (0.0045 + 0.138 m in xacro).
   left:
     can_interface: "can_left"
     # Legacy piper_ros topics shown; for agx_arm_ros use /left/feedback/joint_states & /left/control/joint_states
     ros_joint_states_topic: "/piper_left/joint_states_single"
     ros_joint_cmd_topic: "/piper_left/joint_ctrl_single"
-    z_floor_m: 0.05             # !! Calibrate on physical robot before autonomous use !!
-    workspace_min: [0.10, -0.10, 0.05]
-    workspace_max: [0.60, 0.55, 0.65]
+    z_floor_m: -0.80            # No artificial air wall; CAD checker guards real collisions & >=3 cm floor
+    workspace_min: [-0.80, -0.80, -0.80]
+    workspace_max: [0.80, 0.80, 0.85]
   right:
     can_interface: "can_right"
     ros_joint_states_topic: "/piper_right/joint_states_single"
     ros_joint_cmd_topic: "/piper_right/joint_ctrl_single"
-    z_floor_m: 0.05             # !! Calibrate on physical robot before autonomous use !!
-    workspace_min: [0.10, -0.55, 0.05]
-    workspace_max: [0.60, 0.10, 0.65]
+    z_floor_m: -0.80            # No artificial air wall; CAD checker guards real collisions & >=3 cm floor
+    workspace_min: [-0.80, -0.80, -0.80]
+    workspace_max: [0.80, 0.80, 0.85]
 
 cameras:
   scene:
-    width: 640
-    height: 480
-    fov_h_deg: 72.0
-    mount_x_m: 0.25             # Forward offset from base_link
-    mount_y_m: 0.0
-    mount_z_m: 1.05
+    width: 1280
+    height: 720
+    fov_h_deg: 69.5
+    # CAD-exact D435i color optical origin from assets/calibration/cameras.yaml
+    # (0.8935 m above ground base_footprint / 0.5665 m in base_link, pitched down 13.65 deg)
+    mount_x_m: 0.3093
+    mount_y_m: 0.032
+    mount_z_m: 0.8935
+    mount_z_in_base_link_m: 0.5665
+    pitch_down_deg: 13.65
     mount_yaw_rad: 0.0
-    rgb_topic: "/camera_scene/color/image_raw"
-    depth_topic: "/camera_scene/depth/image_rect_raw"
+    rgb_topic: "/camera_f/color/image_raw"
+    depth_topic: "/camera_f/aligned_depth_to_color/image_raw"
   left_wrist:
-    width: 640
+    width: 848
     height: 480
-    fov_h_deg: 68.0
-    rgb_topic: "/camera_left/color/image_raw"
-    depth_topic: "/camera_left/depth/image_rect_raw"
+    fov_h_deg: 69.5
+    rgb_topic: "/camera_l/color/image_raw"
+    depth_topic: "/camera_l/aligned_depth_to_color/image_raw"
   right_wrist:
-    width: 640
+    width: 848
     height: 480
-    fov_h_deg: 68.0
-    rgb_topic: "/camera_right/color/image_raw"
-    depth_topic: "/camera_right/depth/image_rect_raw"
+    fov_h_deg: 69.5
+    rgb_topic: "/camera_r/color/image_raw"
+    depth_topic: "/camera_r/aligned_depth_to_color/image_raw"

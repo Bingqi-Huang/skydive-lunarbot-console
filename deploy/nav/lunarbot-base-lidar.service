@@ -1,0 +1,26 @@
+[Unit]
+Description=LunarBot Ranger Mini 3.0 Chassis + RS-Helios 16P LiDAR + 360-deg Scan + Odom
+After=network-online.target lunarbot-base-can.service
+Wants=network-online.target lunarbot-base-can.service
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+Environment=HOME=/home/agilex
+Environment=ROS_DISTRO=humble
+Environment=ROS_DOMAIN_ID=222
+Environment=ROS_LOCALHOST_ONLY=1
+Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds_udp_only.xml
+Environment=BASE_CAN_IFACE=can0
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/default/lunarbot-nav
+ExecStart=/home/agilex/skydive_lunarbot_portal/deploy/nav/start_base_lidar.sh
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+KillSignal=SIGINT
+TimeoutStopSec=8
+
+[Install]
+WantedBy=multi-user.target

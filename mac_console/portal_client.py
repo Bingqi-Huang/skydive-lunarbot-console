@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Optional
 
 import httpx
 import websockets
@@ -19,6 +20,7 @@ from shared.protocol import (
     HeartbeatPing,
     OccupancyMapMeta,
     PortalRoutes,
+    RemoteMapInfo,
     TelemetryFrame,
 )
 
@@ -73,7 +75,7 @@ class PortalClient:
         if self._direct is not None:
             self._tasks.append(asyncio.create_task(self._direct_sim_loop()))
             return
-        self._http = httpx.AsyncClient(base_url=self.base_http, timeout=5.0)
+        self._http = httpx.AsyncClient(base_url=self.base_http, timeout=5.0, trust_env=False)
         self._tasks.append(asyncio.create_task(self._ws_reconnect_loop()))
         self._tasks.append(asyncio.create_task(self._heartbeat_loop()))
 
@@ -103,9 +105,12 @@ class PortalClient:
             await asyncio.sleep(0.05)
 
     async def _ws_reconnect_loop(self) -> None:
+        ws_kwargs: dict[str, Any] = {"ping_interval": None, "max_size": 4 * 1024 * 1024}
+        if "proxy" in inspect.signature(websockets.connect).parameters:
+            ws_kwargs["proxy"] = None
         while not self._stop_evt.is_set():
             try:
-                async with websockets.connect(self.base_ws, ping_interval=None, max_size=4 * 1024 * 1024) as ws:
+                async with websockets.connect(self.base_ws, **ws_kwargs) as ws:
                     self._ws = ws
                     self._connected = True
                     logger.info("Connected to robot_portal WS at %s", self.base_ws)
@@ -142,7 +147,7 @@ class PortalClient:
                     await self._ws.send(ping.model_dump_json())
                 except Exception:
                     pass
-            await asyncio.sleep(0.15)
+            await asyncio.sleep(0.10)
 
     async def send_stream(self, envelope: CommandEnvelope) -> None:
         """Fire-and-forget low-latency streaming send for 20 Hz velocity/twist commands."""
@@ -158,6 +163,8 @@ class PortalClient:
 
     async def send_command(self, envelope: CommandEnvelope, timeout: float = 4.0) -> ActionReceipt:
         if self._direct is not None:
+            if envelope.payload.cmd in ("nav_goal", "robot_mode", "nav_initial_pose"):
+                return await asyncio.to_thread(self._direct.handle_command, envelope)
             return self._direct.handle_command(envelope)
         if self._ws is None or not self._connected:
             return ActionReceipt(
@@ -215,9 +222,49 @@ class PortalClient:
         resp.raise_for_status()
         return resp.content
 
+    async def list_remote_maps(self) -> list[RemoteMapInfo]:
+        if self._direct is not None:
+            return await asyncio.to_thread(self._direct.list_remote_maps)
+        assert self._http is not None
+        resp = await self._http.get(PortalRoutes.MAPS_REMOTE, timeout=10.0)
+        resp.raise_for_status()
+        return [RemoteMapInfo.model_validate(item) for item in resp.json()]
+
+    async def select_remote_map(self, map_name: str, start_nav: bool = False) -> dict:
+        if self._direct is not None:
+            return await asyncio.to_thread(self._direct.select_remote_map, map_name, start_nav)
+        assert self._http is not None
+        resp = await self._http.post(
+            PortalRoutes.MAPS_REMOTE_SELECT,
+            json={"map_name": map_name, "start_nav": start_nav},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    async def finish_mapping(self, map_name: str) -> dict:
+        if self._direct is not None:
+            return await asyncio.to_thread(self._direct.finish_mapping, map_name)
+        assert self._http is not None
+        resp = await self._http.post(
+            PortalRoutes.MAPPING_FINISH,
+            json={"map_name": map_name},
+            timeout=20.0,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    async def reset_live_map(self) -> dict:
+        if self._direct is not None:
+            return await asyncio.to_thread(self._direct.reset_live_map)
+        assert self._http is not None
+        resp = await self._http.post(PortalRoutes.MAPPING_RESET, timeout=10.0)
+        resp.raise_for_status()
+        return resp.json()
+
     async def get_camera_snapshot(self, camera_id: str, depth: bool = False) -> bytes:
         if self._direct is not None:
-            return self._direct.get_camera_jpeg(camera_id, depth=depth)
+            return await asyncio.to_thread(self._direct.get_camera_jpeg, camera_id, depth=depth)
         assert self._http is not None
         path = PortalRoutes.CAMERA_SNAPSHOT.format(camera_id=camera_id)
         resp = await self._http.get(path, params={"depth": depth})
@@ -226,25 +273,61 @@ class PortalClient:
 
     async def query_depth(self, camera_id: str, u: float, v: float) -> DepthQueryResponse:
         if self._direct is not None:
-            return self._direct.query_depth(camera_id, u, v)
+            return await asyncio.to_thread(self._direct.query_depth, camera_id, u, v)
         assert self._http is not None
         path = PortalRoutes.CAMERA_DEPTH_AT.format(camera_id=camera_id)
         resp = await self._http.get(path, params={"u": u, "v": v})
         resp.raise_for_status()
         return DepthQueryResponse.model_validate(resp.json())
 
-    async def stream_mjpeg(self, camera_id: str, depth: bool = False) -> AsyncIterator[bytes]:
+    async def stream_mjpeg(
+        self, camera_id: str, depth: bool = False, request: Any = None
+    ) -> AsyncIterator[bytes]:
         if self._direct is not None:
             boundary = b"--frame\r\nContent-Type: image/jpeg\r\n\r\n"
-            interval = 1.0 / (10.0 if depth else 15.0)
-            while True:
-                jpg = self._direct.get_camera_jpeg(camera_id, depth=depth)
-                yield boundary + jpg + b"\r\n"
-                await asyncio.sleep(interval)
+            interval = 1.0 / (8.0 if depth else 10.0)
+            try:
+                while True:
+                    if request is not None and await request.is_disconnected():
+                        break
+                    jpg = await asyncio.to_thread(self._direct.get_stream_camera_jpeg, camera_id, depth=depth)
+                    if request is not None and await request.is_disconnected():
+                        break
+                    yield boundary + jpg + b"\r\n"
+                    await asyncio.sleep(interval)
+            except asyncio.CancelledError:
+                return
+            return
 
         route = PortalRoutes.STREAM_DEPTH if depth else PortalRoutes.STREAM_RGB
         url = self.base_http + route.format(camera_id=camera_id)
-        async with httpx.AsyncClient(timeout=None) as stream_client:
-            async with stream_client.stream("GET", url) as resp:
-                async for chunk in resp.aiter_bytes():
-                    yield chunk
+        timeout = httpx.Timeout(connect=3.0, read=4.0, write=5.0, pool=5.0)
+        reconnected = False
+        try:
+            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as stream_client:
+                while True:
+                    if request is not None and await request.is_disconnected():
+                        return
+                    try:
+                        async with stream_client.stream("GET", url) as resp:
+                            if resp.status_code != 200:
+                                await asyncio.sleep(0.6)
+                                continue
+                            if reconnected:
+                                # Ensure multipart boundary re-syncs cleanly after upstream drop
+                                yield b"\r\n"
+                            async for chunk in resp.aiter_bytes():
+                                if request is not None and await request.is_disconnected():
+                                    return
+                                if chunk:
+                                    yield chunk
+                    except asyncio.CancelledError:
+                        return
+                    except (httpx.HTTPError, OSError):
+                        pass
+                    reconnected = True
+                    if request is not None and await request.is_disconnected():
+                        return
+                    await asyncio.sleep(0.5)
+        except asyncio.CancelledError:
+            return

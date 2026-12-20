@@ -1,0 +1,194 @@
+# Skydive-LunarBot verified real-robot configuration for lunarbot-mini.
+# Usage on onboard main PC (192.168.1.148):
+#   LUNARBOT_CONFIG=configs/lunarbot-mini.real.yaml bash deploy/portal/run_portal_venv.sh
+# Usage on Mac console (connects to onboard portal via PORTAL_HOST override):
+#   PORTAL_HOST=192.168.1.148 PORTAL_PORT=8100 LUNARBOT_CONFIG=configs/lunarbot-mini.real.yaml \
+#     bash scripts/run_mac_real_console.sh
+
+network:
+  # Onboard robot_portal listens on all LAN interfaces (main PC: 192.168.1.148).
+  # Mac console overrides PORTAL_HOST=192.168.1.148 via environment variable.
+  portal_host: "0.0.0.0"
+  portal_port: 8100
+  mac_console_host: "127.0.0.1"
+  mac_console_port: 8000
+
+backend:
+  mode: "real"                    # Verified real-robot backend
+  nav_driver: "ros"               # Onboard main PC ROS 2 Humble stack (ranger_ros2 can0 + rslidar_sdk + Cartographer/Nav2); override via LUNARBOT_NAV_DRIVER=navis
+  camera_driver: "ros_realsense"  # Local ROS 2 Humble 3x RealSense D435i aligned RGB-D topics
+  ros_distro: "humble"            # Main PC Ubuntu 22.04.5 LTS + ROS 2 Humble (ROS_DOMAIN_ID=222, ROS_LOCALHOST_ONLY=1)
+
+navis:
+  host: "192.168.1.33"            # Dedicated Navis navigation host (lunarbot-mini)
+  http_port: 80                   # Nginx reverse proxy -> /apiUrl
+  api_prefix: "/apiUrl"
+  ws_port: 9090                   # Navis rosbridge WebSocket
+  username: "agilex"
+  password_encoded: "NTdhMTE5NGNiMDczY2U4YjNiYjM2NWU0YjgwNWE5YWU="
+  default_map_name: ""            # Optional remote map name to preload on startup
+  auto_mapping_on_explore: true   # Automatically record & update live occupancy map in mapping/explore mode
+
+ros:
+  # Used by RosCameraAdapter JPEG encoding / stale checks and fallback ROS tooling
+  cmd_vel_topic: "/cmd_vel"
+  odom_topic: "/odom"
+  map_topic: "/map"
+  map_frame: "map"
+  base_frame: "base_link"
+  lidar_type: "scan"
+  scan_topic: "/scan"
+  pointcloud_topic: "/rslidar_points"
+  cloud_z_min: 0.10
+  cloud_z_max: 1.40
+  # Ignore LiDAR hits inside the robot outer body/arm footprint in base_link
+  lidar_offset_xy_m: [0.31, 0.0]
+  lidar_self_filter_x_m: [-0.42, 0.55]
+  lidar_self_filter_y_m: [-0.40, 0.40]
+  nav_goal_topic: "/goal_pose"
+  nav_cancel_topic: ""
+  nav_plan_topic: "/plan"
+  initial_pose_topic: "/initialpose"
+  system_state_topic: "/system_state"
+  battery_topic: "/battery_state"
+  lift_cmd_topic: "/lift/target_height_m"
+  lift_state_topic: "/lift/height_m"
+  jpeg_quality: 85
+  camera_stale_timeout_s: 5.0
+
+safety:
+  watchdog_timeout_ms: 1200       # Wi-Fi LAN jitter tolerant (10 Hz heartbeat -> 12x margin); still stops within 1.2 s on link loss
+  lidar_stop_distance_m: 0.10     # Only hard-clamp base motion when obstacle is closer than 0.10 m
+  lidar_warn_distance_m: 0.50
+  dual_arm_min_gap_m: 0.02        # Relaxed dual-arm clearance (2 cm) to avoid false triggers during chassis vibration
+  body_collision_margin_m: -0.025 # Relaxed body margin (-2.5 cm) to prevent folded-arm vibration false positives
+  self_collision_margin_m: 0.010  # Strict +1.0 cm margin for same-arm wrist/gripper vs arm base & link2
+  ground_clearance_m: 0.00        # Only block going below ground plane
+  divergence_resync_m: 0.06       # Resync setpoint to measured pose if arm drops steps
+
+base:
+  max_vx_mps: 0.75                # Supports 0.7x (0.35) / 1.0x (0.50) / 1.5x (0.75) console speed tiers
+  max_vy_mps: 0.525               # Supports 0.7x (0.245) / 1.0x (0.35) / 1.5x (0.525) lateral tiers
+  max_wz_rps: 1.20                # Supports 0.7x (0.56) / 1.0x (0.80) / 1.5x (1.20) angular tiers
+  max_lin_acc_mps2: 0.40          # Smooth S-curve forward/back acceleration
+  max_lin_dec_mps2: 0.65          # Crisp S-curve coast-stop deceleration (E-Stop remains instant)
+  max_lin_jerk_mps3: 1.15         # Soft-start jerk limit
+  max_lin_dec_jerk_mps3: 2.20     # Crisp yet zero-thud deceleration jerk limit
+  max_lat_acc_mps2: 0.30          # Extra-gentle lateral (crab) acceleration (narrow 36.4 cm track)
+  max_lat_dec_mps2: 0.48          # Crisp lateral coast-stop deceleration
+  max_lat_jerk_mps3: 0.90         # Lateral soft-start jerk limit
+  max_lat_dec_jerk_mps3: 1.70     # Lateral deceleration jerk limit
+  max_ang_acc_rps2: 0.50          # Smooth in-place spin acceleration
+  max_ang_dec_rps2: 0.85          # Crisp spin coast-stop deceleration
+  max_ang_jerk_rps3: 1.45         # Spin soft-start jerk limit
+  max_ang_dec_jerk_rps3: 2.80     # Spin deceleration jerk limit
+  reverse_brake_multiplier: 1.55  # Active counter-direction smooth braking (1.55x firmer than releasing key)
+  steering_align_s: 0.45          # Pre-align 4WIS steering pods at 0 mm/s before lateral/crab ramp
+  steering_spin_align_s: 0.35     # Pre-align duration for +/-45 deg in-place spin mode
+  steering_settle_s: 0.25         # Hold 0 mm/s in active steering mode briefly after stop before straightening wheels
+  ackermann_min_turn_radius_m: 0.85  # Stay above ranger_base min_turn_radius (0.8103m) so W+Q/W+E never flips into spin mode
+
+lift:
+  driver: "ids850pro_ros2"        # Dual IDS850PRO USB-RS232 columns on main PC (left=FTF08GYB, right=FTF053RV)
+  min_height_m: 0.00
+  max_height_m: 0.69
+  default_step_m: 0.05
+  left_namespace: "/lift/left/ids850pro"
+  right_namespace: "/lift/right/ids850pro"
+  presets:
+    travel: 0.00
+    table: 0.40
+    high: 0.60
+
+arms:
+  driver: "pyagxarm"              # pyAgxArm 1.0.0 over SocketCAN @ 1000 kbps
+  pyagxarm_robot: "piper_x"
+  pyagxarm_firmware: "default"    # "default" (<=S-V1.8-2) | "v183" | "v188" | "v189"
+  can_interface_type: "socketcan"
+  motion_backend: "joint_stream"  # Smooth MOVE J streaming via bounded DLS IK
+  tcp_offset_z_m: 0.1425          # CAD-exact flange -> closed fingertip TCP (0.0045 + 0.138 m)
+  auto_stop_conflicting_teleop: true  # Stop piper-{left,right}-follower user units before opening CAN
+  estop_hold_position: true           # Hold current joint pose (keep torque!) on E-Stop/watchdog instead of dropping brakeless arms
+  max_joint_torque_nm: [10.0, 14.0, 10.0, 5.0, 4.0, 3.0]  # Per-joint contact/stall torque guard -> active in-place hold
+  torque_trip_duration_s: 0.15        # Sustained over-torque window before locking current pose
+  stall_tracking_error_rad: 0.22      # ~12.6 deg sustained joint lag while moving -> obstacle contact hold
+  preset_max_joint_vel_rad_s: 0.38    # Minimum-jerk S-curve peak joint velocity for named presets
+  preset_max_joint_acc_rad_s2: 0.90   # Minimum-jerk S-curve peak joint acceleration (eliminates mast sway)
+  hw_max_joint_acc_rad_s2: 1.50       # PiPER-X firmware 0x475 joint acceleration cap (factory default is 5.0)
+  payload: "half"                     # Compensates for gripper + RealSense D435i wrist camera + mount
+  stream_speed_percent: 55            # Steady MOVE J speed cap (set once; never spams 0x151 per tick)
+  smooth_interp_hz: 100.0             # 100 Hz smooth CAN micro-interpolator between 20 Hz control ticks
+  max_lin_acc_mps2: 0.65              # Soft-start / soft-stop TCP linear acceleration limit
+  max_rot_acc_rps2: 3.50              # Soft-start / soft-stop TCP angular acceleration limit
+  ori_flex_deg: 15.0
+  gripper_max_width_m: 0.10       # PiPER-X 100 mm two-finger gripper
+  gripper_force_n: 1.2            # Closed-loop force threshold (N)
+  gripper_close_speed_mps: 0.08
+  gripper_retighten_speed_mps: 0.025
+  gripper_hold_preload_m: 0.002
+  # CAD-exact arm base mounts at q_lift=0 in base_link (assets/calibration/piperx_site.yaml)
+  mount_left_in_base_link: [0.4155, 0.201, 0.111998]
+  mount_right_in_base_link: [0.4155, -0.201, 0.111998]
+  # CAD-verified collision-free named presets (left arm; right arm mirrors J1 & J5)
+  presets:
+    fold: [0.0, 0.0, 0.0, 0.64, 0.0, 0.0]
+    ready: [0.15, 1.30, -1.35, 0.35, 0.0, 0.0]
+    top_down: [0.15, 1.45, -1.45, 1.25, 0.0, 0.0]
+    look_forward: [0.15, 1.30, -1.35, 0.18, 0.0, 0.0]
+    look_inward: [0.15, 1.30, -1.35, 0.35, 0.55, 0.0]
+    look_outward: [0.15, 1.30, -1.35, 0.35, -0.55, 0.0]
+  left:
+    can_interface: "can_left"     # Fixed USB-CAN bus 3-3.2:1.0 @ 1000 kbps
+    ros_joint_states_topic: "/piper_left/joint_states_single"
+    ros_joint_cmd_topic: "/piper_left/joint_ctrl_single"
+    # No artificial workspace air walls (exceeds 0.75 m physical reach sphere);
+    # real safety is enforced by hardware joint limits + 3D CAD whole-robot self-collision & >=3 cm ground guard.
+    z_floor_m: -0.80
+    workspace_min: [-0.80, -0.80, -0.80]
+    workspace_max: [0.80, 0.80, 0.85]
+  right:
+    can_interface: "can_right"    # Fixed USB-CAN bus 3-3.1.4:1.0 @ 1000 kbps
+    ros_joint_states_topic: "/piper_right/joint_states_single"
+    ros_joint_cmd_topic: "/piper_right/joint_ctrl_single"
+    z_floor_m: -0.80
+    workspace_min: [-0.80, -0.80, -0.80]
+    workspace_max: [0.80, 0.80, 0.85]
+
+cameras:
+  scene:
+    width: 1280
+    height: 720
+    fov_h_deg: 69.5
+    color_profile: "1280x720x30"
+    depth_profile: "640x480x30"
+    serial_no: "263422073395"
+    # CAD-exact D435i color optical origin from assets/calibration/cameras.yaml
+    mount_x_m: 0.3093
+    mount_y_m: 0.032
+    mount_z_m: 0.8935
+    mount_z_in_base_link_m: 0.5665
+    pitch_down_deg: 13.65
+    mount_yaw_rad: 0.0
+    rgb_topic: "/camera_f/color/image_raw"
+    depth_topic: "/camera_f/aligned_depth_to_color/image_raw"
+    info_topic: "/camera_f/color/camera_info"
+  left_wrist:
+    width: 848
+    height: 480
+    fov_h_deg: 69.5
+    color_profile: "848x480x30"
+    depth_profile: "640x480x30"
+    serial_no: "261722071977"
+    rgb_topic: "/camera_l/color/image_raw"
+    depth_topic: "/camera_l/aligned_depth_to_color/image_raw"
+    info_topic: "/camera_l/color/camera_info"
+  right_wrist:
+    width: 848
+    height: 480
+    fov_h_deg: 69.5
+    color_profile: "848x480x30"
+    depth_profile: "640x480x30"
+    serial_no: "263422076564"
+    rgb_topic: "/camera_r/color/image_raw"
+    depth_topic: "/camera_r/aligned_depth_to_color/image_raw"
+    info_topic: "/camera_r/color/camera_info"

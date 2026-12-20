@@ -32,14 +32,42 @@ export default function App() {
         onSelectPage={setPage}
         wsConnected={client.wsConnected}
         telemetry={client.telemetry}
+        hasEstopAlert={Boolean(client.estopAlert)}
         onEngageEStop={() => void client.engageEStop("topbar")}
         onReleaseEStop={() => void client.releaseEStop()}
       />
 
-      {client.telemetry?.safety.estop_active && (
-        <div className="estop-banner">
-          <span className="dot dot-estop" />
-          急停已触发，底盘与双臂运动已切断。确认周围安全后，点击右上角「解除急停」。
+      {(client.estopAlert || client.telemetry?.safety.estop_active) && (
+        <div
+          className={`estop-banner ${client.estopAlert ? "estop-banner-alert" : ""}`}
+          role={client.estopAlert ? "alert" : "status"}
+        >
+          <div className="estop-banner-main">
+            <span className="dot dot-estop" />
+            <div className="estop-banner-text">
+              {client.estopAlert ? (
+                <>
+                  <strong>{client.estopAlert}</strong>
+                  {client.telemetry?.safety.estop_active && (
+                    <span className="estop-banner-sub">
+                      当前仍处于急停状态，排除故障并确认安全后再点击右上角「解除急停」。
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span>急停已触发，底盘与双臂运动已切断。确认周围安全后，点击右上角「解除急停」。</span>
+              )}
+            </div>
+          </div>
+          {client.estopAlert && (
+            <button
+              type="button"
+              className="btn btn-xs btn-estop-dismiss"
+              onClick={client.clearEStopAlert}
+            >
+              关闭
+            </button>
+          )}
         </div>
       )}
 

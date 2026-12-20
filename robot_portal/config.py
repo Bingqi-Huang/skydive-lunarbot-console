@@ -47,5 +47,19 @@ def load_robot_config(config_path: str | Path | None = None) -> dict[str, Any]:
     backend = data.setdefault("backend", {})
     if os.getenv("LUNARBOT_BACKEND"):
         backend["mode"] = os.environ["LUNARBOT_BACKEND"]
+    if os.getenv("LUNARBOT_NAV_DRIVER"):
+        backend["nav_driver"] = os.environ["LUNARBOT_NAV_DRIVER"]
+
+    navis = data.setdefault("navis", {})
+    if os.getenv("LUNARBOT_NAVIS_HOST"):
+        navis["host"] = os.environ["LUNARBOT_NAVIS_HOST"]
+
+    arms = data.setdefault("arms", {})
+    if os.getenv("LUNARBOT_ARMS_DRIVER"):
+        arms["driver"] = os.environ["LUNARBOT_ARMS_DRIVER"]
+
+    lift = data.setdefault("lift", {})
+    if os.getenv("LUNARBOT_LIFT_DRIVER"):
+        lift["driver"] = os.environ["LUNARBOT_LIFT_DRIVER"]
 
     return data

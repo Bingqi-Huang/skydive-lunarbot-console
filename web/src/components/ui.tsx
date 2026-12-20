@@ -56,10 +56,11 @@ interface FieldProps {
   label: React.ReactNode;
   aside?: React.ReactNode;
   children: React.ReactNode;
+  className?: string;
 }
 
-export const Field: React.FC<FieldProps> = ({ label, aside, children }) => (
-  <div className="field">
+export const Field: React.FC<FieldProps> = ({ label, aside, children, className = "" }) => (
+  <div className={`field ${className}`}>
     <div className="field-label">
       <span>{label}</span>
       {aside ? <span className="mono">{aside}</span> : null}

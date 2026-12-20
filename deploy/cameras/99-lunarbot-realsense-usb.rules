@@ -1,0 +1,9 @@
+# LunarBot 3x Intel RealSense D435i & cascaded Realtek RTS5411 USB 3.2 hub rules.
+# 1. Disable USB runtime autosuspend so cascaded hubs and D435i cameras never enter U3 sleep
+#    during cold boot (prevents UVC SET_CUR -110 / -71 enumeration lockups).
+# 2. Ensure non-root access to D435i libusb & HID IMU endpoints.
+
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="8086", ATTR{idProduct}=="0b3a", MODE="0666", GROUP="plugdev", TEST=="power/control", ATTR{power/control}="on", TEST=="power/autosuspend", ATTR{power/autosuspend}="-1"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="0411", TEST=="power/control", ATTR{power/control}="on", TEST=="power/autosuspend", ATTR{power/autosuspend}="-1"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="5411", TEST=="power/control", ATTR{power/control}="on", TEST=="power/autosuspend", ATTR{power/autosuspend}="-1"
+ACTION=="add|change", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="8086", ATTRS{idProduct}=="0b3a", MODE="0666", GROUP="plugdev"

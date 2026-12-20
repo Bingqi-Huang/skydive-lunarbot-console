@@ -2,6 +2,7 @@
 
 from .commands import (
     ActionReceipt,
+    ArmBaseYawCommand,
     ArmDeltaCommand,
     ArmGripperCommand,
     ArmPresetCommand,
@@ -13,6 +14,7 @@ from .commands import (
     LiftCommand,
     NavCancelCommand,
     NavGoalCommand,
+    NavInitialPoseCommand,
     RobotModeCommand,
 )
 from .endpoints import CAMERA_IDS, PortalRoutes, SECTOR_LABELS
@@ -20,6 +22,7 @@ from .semantic import (
     AnnotateSemanticRequest,
     DepthQueryResponse,
     OccupancyMapMeta,
+    RemoteMapInfo,
     SavedMapSummary,
     SemanticLandmark,
 )
@@ -28,6 +31,7 @@ from .telemetry import (
     ArmState,
     BaseState,
     LidarState,
+    LiftAxisState,
     LiftState,
     NavState,
     Pose2D,
@@ -39,6 +43,7 @@ from .telemetry import (
 __all__ = [
     "ActionReceipt",
     "AnnotateSemanticRequest",
+    "ArmBaseYawCommand",
     "ArmDeltaCommand",
     "ArmDeltaFeedback",
     "ArmGripperCommand",
@@ -53,15 +58,18 @@ __all__ = [
     "EStopCommand",
     "HeartbeatPing",
     "LidarState",
+    "LiftAxisState",
     "LiftCommand",
     "LiftState",
     "NavCancelCommand",
     "NavGoalCommand",
+    "NavInitialPoseCommand",
     "NavState",
     "OccupancyMapMeta",
     "PortalRoutes",
     "Pose2D",
     "Pose6D",
+    "RemoteMapInfo",
     "RobotModeCommand",
     "SECTOR_LABELS",
     "SafetyState",

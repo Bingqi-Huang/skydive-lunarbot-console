@@ -36,6 +36,12 @@ class BaseState(BaseModel):
     vy: float = 0.0
     wz: float = 0.0
     steering_mode: Literal["idle", "holonomic", "omni", "spin"] = "idle"
+    wheel_steering_rad: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0])
+    wheel_spin_rad: list[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0])
+    online: bool = True
+    control_mode: str = "can"
+    fault_code: int = 0
+    battery_voltage_v: float = 48.0
 
 
 class LidarState(BaseModel):
@@ -54,9 +60,38 @@ class ArmState(BaseModel):
     tcp_vel_base: list[float] = Field(default_factory=lambda: [0.0] * 6)
     gripper_width_m: float = 0.07
     gripper_pct: float = 87.5
+    gripper_force_n: float = 0.0
+    gripper_force_threshold_n: float = 1.2
+    gripper_state: Literal["open", "closing", "holding", "closed_empty", "positioning"] = "closed_empty"
+    gripper_fault: Optional[str] = None
     deg_from_down: float = 0.0
+    posture_state: Literal["folded", "transitioning", "ready"] = "folded"
+    manipulability: float = 0.0
+    min_singular_value: float = 0.0
+    collision_blocked: bool = False
+    ik_status: Literal[
+        "ok",
+        "relaxed",
+        "singularity",
+        "limit",
+        "rejected_ik",
+        "rejected_collision",
+        "diverged",
+        "feedback_lost",
+    ] = "ok"
     warning: Optional[str] = None
     last_delta: ArmDeltaFeedback = Field(default_factory=ArmDeltaFeedback)
+
+
+class LiftAxisState(BaseModel):
+    online: bool = True
+    initialized: bool = True
+    height_m: float = 0.25
+    target_m: float = 0.25
+    moving: bool = False
+    reached: bool = True
+    fault: bool = False
+    fault_text: str = ""
 
 
 class LiftState(BaseModel):
@@ -64,6 +99,11 @@ class LiftState(BaseModel):
     min_m: float = 0.0
     max_m: float = 0.5
     moving: bool = False
+    online: bool = True
+    initialized: bool = True
+    left: Optional[LiftAxisState] = None
+    right: Optional[LiftAxisState] = None
+    warning: Optional[str] = None
 
 
 class NavState(BaseModel):
@@ -72,6 +112,11 @@ class NavState(BaseModel):
     goal_label: Optional[str] = None
     remaining_distance_m: float = 0.0
     path_xy_map: list[list[float]] = Field(default_factory=list)
+    active_map_name: Optional[str] = None
+    localization_lost: bool = False
+    mapping_active: bool = False
+    map_progress_pct: int = 0
+    navis_status_text: str = ""
 
 
 class SafetyState(BaseModel):
@@ -79,6 +124,9 @@ class SafetyState(BaseModel):
     watchdog_tripped: bool = False
     dual_arm_gap_m: float = 0.40
     gap_warn: bool = False
+    self_collision_active: bool = False
+    collision_pairs: list[str] = Field(default_factory=list)
+    ik_error_active: bool = False
     active_warnings: list[str] = Field(default_factory=list)
 
 

@@ -42,19 +42,36 @@ def test_arm_z_floor_and_dual_arm_gap_guard() -> None:
     cfg = load_robot_config()
     guard = SafetyGuard(cfg)
 
-    cur_left = Pose6D(x=0.35, y=0.10, z=0.20)
-    right = Pose6D(x=0.35, y=-0.02, z=0.20)
+    # CAD mounts are at y_base = +0.201 (left) and -0.201 (right).
+    # cur_left at y_arm=-0.15 -> y_base=+0.051; right at y_arm=+0.15 -> y_base=-0.051 (gap=0.102m > 0.08m).
+    cur_left = Pose6D(x=0.45, y=-0.15, z=0.20)
+    right = Pose6D(x=0.45, y=0.15, z=0.20)
+    assert abs(guard.compute_dual_arm_gap(cur_left, right) - 0.102) < 1e-4
 
-    # Descend below z_floor (0.05m) -> clamped
-    res_floor = guard.guard_arm_target("left", cur_left, Pose6D(x=0.35, y=0.10, z=-0.05), right)
+    # Descend below configured z_floor -> clamped
+    z_floor = cfg["arms"]["left"]["z_floor_m"]
+    res_floor = guard.guard_arm_target("left", cur_left, Pose6D(x=0.45, y=-0.15, z=z_floor - 0.10), right)
     assert res_floor.clamped is True
-    assert res_floor.pose.z >= 0.05
+    assert res_floor.pose.z >= z_floor - 1e-6
 
-    # Move left arm right into right arm (gap would become 0.03m < 0.08m) -> blocked
-    res_gap = guard.guard_arm_target("left", cur_left, Pose6D(x=0.35, y=0.01, z=0.20), right)
+    # Move left arm right into right arm (y_base=-0.019 -> gap=0.032m < 0.08m) -> blocked
+    res_gap = guard.guard_arm_target("left", cur_left, Pose6D(x=0.45, y=-0.22, z=0.20), right)
     assert res_gap.clamped is True
     assert res_gap.gap_warn is True
     assert abs(res_gap.pose.y - cur_left.y) < 1e-6
+
+    # Symmetric check for right arm moving toward left arm -> also blocked
+    res_gap_r = guard.guard_arm_target("right", right, Pose6D(x=0.45, y=0.22, z=0.20), cur_left)
+    assert res_gap_r.clamped is True
+    assert res_gap_r.gap_warn is True
+    assert abs(res_gap_r.pose.y - right.y) < 1e-6
+
+    # With 0.25m lift height offset between left and right, true 3D base_link gap is > 0.25m -> allowed!
+    res_lifted = guard.guard_arm_target(
+        "left", cur_left, Pose6D(x=0.45, y=-0.22, z=0.20), right, lift_left_m=0.25, lift_right_m=0.0
+    )
+    assert res_lifted.gap_warn is False
+    assert res_lifted.dual_arm_gap_m > 0.25
 
 
 def test_pose_divergence_detection() -> None:

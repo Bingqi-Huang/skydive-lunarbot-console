@@ -1,0 +1,17 @@
+[Unit]
+Description=LunarBot Ranger Mini 3.0 Chassis SocketCAN Bring-up (can0 @ 500 kbps)
+After=local-fs.target network.target udev.service lunarbot-arms-can.service
+Wants=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=BASE_USB_SERIAL=002300245631511920313857
+Environment=BASE_USB_BUS=3-4:1.0
+Environment=BASE_CAN_IFACE=can0
+Environment=BASE_CAN_BITRATE=500000
+EnvironmentFile=-/etc/default/lunarbot-nav
+ExecStart=/home/agilex/skydive_lunarbot_portal/deploy/nav/setup_base_can.sh
+
+[Install]
+WantedBy=multi-user.target

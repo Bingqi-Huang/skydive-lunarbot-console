@@ -1,0 +1,23 @@
+[Unit]
+Description=LunarBot Dual IDS850PRO Lift Scheme B Auto-Rezero Supervisor
+After=lunarbot-lift.service
+Requires=lunarbot-lift.service
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+WorkingDirectory=/home/agilex/lunarbot_lift_service
+Environment=HOME=/home/agilex
+Environment=ROS_DOMAIN_ID=222
+Environment=ROS_LOCALHOST_ONLY=1
+Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds_udp_only.xml
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/bash -lc 'source /opt/ros/humble/setup.bash && source /home/agilex/agilex_ws/install/setup.bash && source /home/agilex/ids850pro_ws/install/local_setup.bash && exec /usr/bin/python3 /home/agilex/lunarbot_lift_service/lift_auto_rezero.py --daemon'
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

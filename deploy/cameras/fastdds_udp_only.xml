@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Disable FastDDS Shared Memory (SHM) and pin ROS 2 local transport strictly to
+  UDPv4 loopback (127.0.0.1) with 8 MB buffers. Eliminates ROS 2 Humble SHM
+  zombie-port hangs across cold boot, network interface bring-up, and service restarts.
+-->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>lunarbot_udp_loopback</transport_id>
+      <type>UDPv4</type>
+      <sendBufferSize>8388608</sendBufferSize>
+      <receiveBufferSize>8388608</receiveBufferSize>
+      <maxMessageSize>65500</maxMessageSize>
+      <interfaceWhiteList>
+        <address>127.0.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+  </transport_descriptors>
+
+  <participant profile_name="lunarbot_udp_only_participant" is_default_profile="true">
+    <rtps>
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <userTransports>
+        <transport_id>lunarbot_udp_loopback</transport_id>
+      </userTransports>
+    </rtps>
+  </participant>
+</profiles>

@@ -1,0 +1,34 @@
+[Unit]
+Description=LunarBot 3x RealSense D435i Aligned RGB-D ROS 2 Service
+Documentation=https://github.com/IntelRealSense/realsense-ros
+After=local-fs.target network.target udev.service systemd-tmpfiles-setup.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+WorkingDirectory=/home/agilex
+Environment=HOME=/home/agilex
+Environment=ROS_DISTRO=humble
+Environment=ROS_DOMAIN_ID=222
+Environment=ROS_LOCALHOST_ONLY=1
+Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds_udp_only.xml
+Environment=PYTHONUNBUFFERED=1
+Environment=FRONT_SERIAL=_263422073395
+Environment=LEFT_SERIAL=_261722071977
+Environment=RIGHT_SERIAL=_263422076564
+Environment=FRONT_COLOR_PROFILE=1280x720x15
+Environment=WRIST_COLOR_PROFILE=848x480x15
+Environment=DEPTH_PROFILE=640x480x15
+Environment=INITIAL_RESET=false
+Environment=STAGGER_SEC=2
+Environment=CAMERA_READY_TIMEOUT_SEC=15
+ExecStart=/home/agilex/lunarbot_arms_cameras_service/start_realsense_aligned.sh
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

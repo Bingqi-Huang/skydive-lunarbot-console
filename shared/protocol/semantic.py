@@ -59,3 +59,10 @@ class SavedMapSummary(BaseModel):
     saved_at: str
     landmark_count: int
     meta: OccupancyMapMeta
+
+
+class RemoteMapInfo(BaseModel):
+    id: str = ""
+    name: str
+    map_time: str = ""
+    tasks: list[str] = Field(default_factory=list)

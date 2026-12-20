@@ -1,0 +1,29 @@
+[Unit]
+Description=Skydive-LunarBot Onboard Real-Robot Portal (FastAPI + ROS 2 Base/SLAM + Dual PiPER-X + Dual Lift + 3x RealSense)
+After=network-online.target lunarbot-arms-can.service lunarbot-base-can.service lunarbot-base-lidar.service lunarbot-slam.service lunarbot-cameras.service lunarbot-lift.service
+Wants=network-online.target lunarbot-arms-can.service lunarbot-base-can.service lunarbot-base-lidar.service lunarbot-slam.service lunarbot-cameras.service lunarbot-lift.service
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+WorkingDirectory=/home/agilex/skydive_lunarbot_portal
+Environment=HOME=/home/agilex
+Environment=PORTAL_DIR=/home/agilex/skydive_lunarbot_portal
+Environment=ROS_DISTRO=humble
+Environment=ROS_DOMAIN_ID=222
+Environment=ROS_LOCALHOST_ONLY=1
+Environment=FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds_udp_only.xml
+Environment=LUNARBOT_BACKEND=real
+Environment=LUNARBOT_CONFIG=/home/agilex/skydive_lunarbot_portal/configs/lunarbot-mini.real.yaml
+Environment=PORTAL_HOST=0.0.0.0
+Environment=PORTAL_PORT=8100
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/agilex/skydive_lunarbot_portal/deploy/portal/run_portal_venv.sh
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
