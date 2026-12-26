@@ -1,0 +1,20 @@
+[Unit]
+Description=Skydive-LunarBot Web Console (mac_console -> Onboard Portal 192.168.1.148:8100)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+WorkingDirectory=/home/agilex/skydive_lunarbot_console
+Environment=HOME=/home/agilex
+Environment=CONSOLE_DIR=/home/agilex/skydive_lunarbot_console
+ExecStart=/home/agilex/skydive_lunarbot_console/deploy/console/run_console_venv.sh
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
