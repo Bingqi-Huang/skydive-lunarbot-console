@@ -39,6 +39,7 @@ CONFLICTING_FOLLOWER_UNITS: tuple[str, ...] = (
 )
 
 _ERR_DEG_RE = re.compile(r"error=([0-9]+(?:\.[0-9]+)?)\s*deg")
+_SPEED_PCT_RE = re.compile(r"speed=(\d+)%")
 _SIDE_CN = {"left": "左臂", "right": "右臂"}
 
 ProcessFactory = Callable[..., Any]
@@ -517,11 +518,13 @@ class WifiTeleopBridge:
                 st.phase = "aligning"
                 st.leader_online = True
                 m = _ERR_DEG_RE.search(line)
+                ms = _SPEED_PCT_RE.search(line)
+                spd = f"{ms.group(1)}%" if ms else "30%"
                 if m:
                     st.align_error_deg = round(float(m.group(1)), 1)
-                    st.last_message = f"5% 慢速对齐 ({st.align_error_deg:.1f}°)"
+                    st.last_message = f"{spd} 平滑对齐 ({st.align_error_deg:.1f}°)"
                 else:
-                    st.last_message = "5% 慢速对齐中"
+                    st.last_message = f"{spd} 平滑对齐中"
             elif line.startswith("HIGH_FOLLOW "):
                 st.phase = "high_follow"
                 st.leader_online = True

@@ -12,7 +12,7 @@ const TELEOP_PHASE_LABEL: Record<TeleopPhase, string> = {
   starting: "启动中",
   ready: "待轻动主臂",
   arming: "接管中",
-  aligning: "5% 慢速对齐",
+  aligning: "平滑对齐中",
   active: "跟随中",
   high_follow: "高跟随 (0xAD)",
   hold: "原地保持",

@@ -73,7 +73,7 @@ const TELEOP_PHASE_META: Record<TeleopPhase, { label: string; cls: string }> = {
   starting: { label: "启动中", cls: "lift-pill lift-pill-warn" },
   ready: { label: "轻动主臂接管", cls: "lift-pill lift-pill-warn" },
   arming: { label: "接管中", cls: "lift-pill lift-pill-warn" },
-  aligning: { label: "5% 慢速对齐", cls: "lift-pill lift-pill-warn" },
+  aligning: { label: "平滑对齐中", cls: "lift-pill lift-pill-warn" },
   active: { label: "跟随中", cls: "lift-pill lift-pill-ok" },
   high_follow: { label: "高跟随 0xAD", cls: "lift-pill lift-pill-ok" },
   hold: { label: "原地保持", cls: "lift-pill" },

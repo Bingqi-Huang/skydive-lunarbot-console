@@ -48,6 +48,7 @@ export function useRobotConsole(): RobotConsoleClient {
   const [estopAlert, setEstopAlert] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lastMapVersionRef = useRef<number>(-1);
+  const lastAutoMapRefreshRef = useRef<number>(0);
   const reqSeqRef = useRef<number>(0);
   const pendingCmdsRef = useRef<
     Map<
@@ -107,10 +108,15 @@ export function useRobotConsole(): RobotConsoleClient {
             setLandmarks(msg.landmarks || []);
             setHistory(msg.history || []);
             if (lastMapVersionRef.current >= 0 && t.map_version !== lastMapVersionRef.current) {
-              lastMapVersionRef.current = t.map_version;
-              void refreshMap();
+              const nowMs = Date.now();
+              if (nowMs - lastAutoMapRefreshRef.current >= 1500) {
+                lastAutoMapRefreshRef.current = nowMs;
+                lastMapVersionRef.current = t.map_version;
+                void refreshMap();
+              }
             } else if (lastMapVersionRef.current < 0) {
               lastMapVersionRef.current = t.map_version;
+              lastAutoMapRefreshRef.current = Date.now();
             }
           }
         } catch {
