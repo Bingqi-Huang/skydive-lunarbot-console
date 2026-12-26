@@ -152,12 +152,13 @@ class NavisVideoProxy:
 
     def stream_url(self, depth: bool = False) -> str:
         topic = self.depth_topic if depth else self.rgb_topic
-        params = urlencode({"topic": topic, "type": "mjpeg", "quality": self.quality})
+        # ROS1 web_video_server disconnects if slashes in topic= are percent-encoded as %2F.
+        params = urlencode({"topic": topic, "type": "mjpeg", "quality": self.quality}, safe="/")
         return f"{self.base_url}/stream?{params}"
 
     def snapshot_url(self, depth: bool = False) -> str:
         topic = self.depth_topic if depth else self.rgb_topic
-        params = urlencode({"topic": topic, "quality": self.quality})
+        params = urlencode({"topic": topic, "quality": self.quality}, safe="/")
         return f"{self.base_url}/snapshot?{params}"
 
     def _placeholder(self, depth: bool) -> bytes:

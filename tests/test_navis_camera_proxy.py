@@ -80,7 +80,7 @@ def test_navis_video_proxy_streams_reframed_mjpeg_from_upstream() -> None:
     chunk = asyncio.run(read_one())
     assert requested_urls
     assert "http://192.168.1.102:8080/stream?" in requested_urls[0]
-    assert "topic=%2Fcamera_01%2Fcolor%2Fimage_raw" in requested_urls[0]
+    assert "topic=/camera_01/color/image_raw" in requested_urls[0]
     assert chunk.startswith(b"--frame\r\nContent-Type: image/jpeg\r\n")
     assert jpg in chunk
 
