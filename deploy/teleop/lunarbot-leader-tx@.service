@@ -1,0 +1,18 @@
+[Unit]
+Description=LunarBot Leader Teleop UDP Sender (%i arm -> Main PC 192.168.1.148)
+After=network-online.target lunarbot-leader-can.service
+Requires=lunarbot-leader-can.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agilex
+Group=agilex
+Environment=HOME=/home/agilex
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/agilex/lunarbot_leader_teleop_service/run_leader_tx.sh %i
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

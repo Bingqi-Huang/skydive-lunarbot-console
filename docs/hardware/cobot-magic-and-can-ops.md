@@ -44,33 +44,29 @@ candump can_left | grep 2A1   # 抓机械臂状态帧
 
 ---
 
-## 3. 本车 WiFi 主从双臂遥操流程（与本控制台互斥！）
+## 3. 本车 WiFi 主从双臂遥操流程（已与 Web Console 一键切换融合）
 
-> **关键约束**：启动 `skydive-lunarbot-console` 的真机模式（或运行回放/策略推理）前，**必须先双端关闭 WiFi 遥操服务（或拔掉主臂电源）**，防止主臂与控制台同时往从臂发控制帧造成剧烈震荡。
+> **协同机制**：Web Console 与 Wi-Fi 主从遥操现通过 `robot_portal` 内置的 `WifiTeleopBridge` 实现单写者 CAN 切换。切入主臂遥操时，控制台暂停双臂 CAN 发送、保留只读反馈（3D 数字孪生、3 路相机、底盘、双升降柱、建图导航全部照常可用）；切回控制台或触发急停/看门狗时，自动停掉 `piper_arm_trial.py` 并零掉臂原地锁止。**请勿在 `lunarbot-portal.service` 运行时另外手动双击从端桌面脚本**，直接使用 Web Console 一键切换即可。
 
-### 3.1 参数与服务信息（`lunarbot-mini` 已于 2026-12-19 核对更新）
-- 主工控机（从端 `lunarbot-mini-pc`）：**`192.168.1.148`**（DHCP + 主路由 MAC `bc:fc:e7:dd:62:b5` 绑定，原 `192.168.1.30` / 文档旧 `192.168.1.102`）
-  - 已更新 `~/piper_wifi_bridge/piper_arm_trial.py` 第 358 行 `udp.bind(("192.168.1.148", udp_port))`（原文件备份为 `piper_arm_trial.py.bak_20261219`）
-  - 已更新主工控机桌面副本 `~/Desktop/PiPER主端遥操脚本/piper-leader-start.sh` 第 41 行 `--target 192.168.1.148`（原文件备份为 `.bak_20261219`）与两份 `PiPER-从端-使用说明.txt`
-- 主臂遥操电脑（主端）：原硬编码 **`192.168.0.246`**（与 `192.168.1.x` 不在同网段），**待接入 `LunarBot` 确认新 IP 后**：
-  1. 同步更新主工控机 `~/piper_wifi_bridge/piper_arm_trial.py` 第 116 行 `leader_address`
-  2. 将主臂遥操电脑上的 `~/Desktop/piper-leader-start.sh` 同步改为 `--target 192.168.1.148`
-- 左路：`can_left`（USB `3-3.2:1.0`）/ UDP `50050`；右路：`can_right`（USB `3-3.1.4:1.0`）/ UDP `50051`；CAN 速率 `1000000`
+### 3.1 参数与服务信息（`lunarbot-mini` 已于 2026-12-26 核对更新）
+- 主工控机（从端 `lunarbot-mini-pc`）：**`192.168.1.148`**（DHCP + 实验室主路由 MAC `bc:fc:e7:dd:62:b5` 绑定）
+  - 已更新 `~/piper_wifi_bridge/piper_arm_trial.py` 第 116 行 `leader_address="192.168.1.149"`，并新增 `--leader-address` 参数供 `robot_portal` 透传（原文件备份为 `piper_arm_trial.py.bak_20261226`）
+  - 第 359 行 `udp.bind(("192.168.1.148", udp_port))`
+- 主臂遥操电脑（主端 `lunarbot-leader`）：**`192.168.1.149`**（DHCP + 实验室主路由 MAC `34:fd:70:73:79:68` 静态绑定，SSH 已配置密钥免密登录）
+  - 已更新 `~/Desktop/piper-leader-start.sh` 第 41 行 `--target 192.168.1.148`（原文件备份为 `.bak_20261226`）
+  - 已提供开机自启服务包 `deploy/teleop/`（`lunarbot-leader-can.service` + `lunarbot-leader-tx@{left,right}.service`，安装命令：`LEADER_SSH=lunarbot-leader bash scripts/install_leader_teleop_service.sh`），上电自动拉起 `can_left`（`3-4:1.0`）/ `can_right`（`3-3:1.0`）并向主工控机发送 UDP 心跳与主臂帧
+- 左路：从端 `can_left`（USB `3-3.2:1.0`）/ 主端 `can_left`（USB `3-4:1.0`）/ UDP `50050`；右路：从端 `can_right`（USB `3-3.1.4:1.0`）/ 主端 `can_right`（USB `3-3:1.0`）/ UDP `50051`；CAN 速率 `1000000`
 - 状态文件：**保持从端 `~/piper_wifi_bridge/joint-reference-left.json` 和 `joint-reference-right.json` 原样，勿删勿改**
 
-### 3.2 启停顺序与接管机制
-- **启动（先主后从）**：双击主端「PiPER 主端 · 启动双臂遥操」→ 再双击从端启动图标 → 缓慢小幅移动双主臂触发接管。
-  - 初始偏差 ≥ `10°` 时以 `5%` 速度追赶；六轴误差均 `< 3°` 后才请求 **`0xAD` 高跟随**（高跟随时速度百分比无效）；夹爪随动。
-  - 日志中 `READY` 仅表示收到从臂反馈，需看到两路 **`HIGH_FOLLOW`** 才算正式接管。
-- **停止（先从后主）**：双击从端停止图标 → 再双击主端停止图标。
-  - **停止脚本不会使机械臂失能！** 急停必须使用**现场实体急停**。
-  - 心跳中断 **`0.6 s`** 后已接管的从端自动停止下发。
-- **终端备用命令**（主端把 `follower` 替换为 `leader`）：
+### 3.2 Web Console 协同启停与接管机制
+- **一键切入**：确认主臂遥操电脑（`192.168.1.149`）上电且 Web Console 显示「主臂在线」→ 点击顶栏或操作页的**「主臂遥操 / 切入主臂遥操」** → 缓慢小幅移动双主臂触发接管。
+  - 初始偏差 ≥ `10°` 时以 `5%` 速度追赶；六轴误差均 `< 3°` 后自动切入 **`0xAD` 高跟随**；夹爪随动。
+  - Web Console 实时显示每条臂的遥操阶段（`待轻动主臂 → 5% 慢速对齐 → 高跟随 0xAD / 原地保持`），同时底盘、双升降柱、3 路相机与导航均可并行操作。
+- **一键切回**：点击**「切回控制台」**或按下 **Space 急停**，从端自动停止 `piper_arm_trial.py`、退出 `0xAD` 高跟随并下发原地 `MOVE J` 锁止（零掉臂）；主臂心跳中断 **`0.6 s`** 后也会自动安全退回控制台并原地保持。
+- **主端服务状态排查命令**（在主臂遥操电脑 `192.168.1.149` 执行）：
   ```bash
-  ~/Desktop/piper-follower-start.sh
-  ~/Desktop/piper-follower-stop.sh
-  systemctl --user is-active piper-left-follower piper-right-follower
-  journalctl --user -u piper-left-follower -u piper-right-follower -f -o cat
+  systemctl status lunarbot-leader-can.service lunarbot-leader-tx@left.service lunarbot-leader-tx@right.service
+  journalctl -u lunarbot-leader-tx@left.service -u lunarbot-leader-tx@right.service -f -o cat
   ```
 
 ---

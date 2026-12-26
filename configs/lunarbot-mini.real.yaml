@@ -154,6 +154,20 @@ arms:
     workspace_min: [-0.80, -0.80, -0.80]
     workspace_max: [0.80, 0.80, 0.85]
 
+teleop:
+  enabled: true                   # One-click Web Console <-> Wi-Fi dual-arm leader teleop handoff
+  leader_host: "192.168.1.149"    # Leader teleop PC static DHCP IP on LunarBot Wi-Fi (MAC 34:fd:70:73:79:68)
+  bind_host: "0.0.0.0"            # Passive UDP heartbeat monitor bind address when in Console mode
+  left_udp_port: 50050
+  right_udp_port: 50051
+  left_can_interface: "can_left"
+  right_can_interface: "can_right"
+  bridge_script: "/home/agilex/piper_wifi_bridge/piper_arm_trial.py"
+  python_bin: "/usr/bin/python3"
+  high_follow: true               # Request PiPER 0xAD high-follow after <3 deg alignment
+  slow_align: true                # Catch up at 5% speed when initial leader-follower delta >= 10 deg
+  leader_heartbeat_timeout_s: 1.2
+
 cameras:
   scene:
     width: 1280

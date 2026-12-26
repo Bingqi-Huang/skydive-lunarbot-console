@@ -7,6 +7,8 @@ interface TopBarProps {
   wsConnected: boolean;
   telemetry: TelemetryFrame | null;
   hasEstopAlert?: boolean;
+  teleopBusy?: boolean;
+  onToggleTeleop?: (enable: boolean) => void;
   onEngageEStop: () => void;
   onReleaseEStop: () => void;
 }
@@ -31,12 +33,17 @@ export const TopBar: React.FC<TopBarProps> = ({
   wsConnected,
   telemetry,
   hasEstopAlert = false,
+  teleopBusy = false,
+  onToggleTeleop,
   onEngageEStop,
   onReleaseEStop,
 }) => {
   const online = wsConnected && (telemetry?.connected ?? false);
   const estop = telemetry?.safety.estop_active ?? false;
   const actionState = telemetry?.action_state ?? (online ? "READY" : "ERROR");
+  const teleop = telemetry?.teleop;
+  const teleopActive = Boolean(teleop?.active);
+  const leaderOnline = Boolean(teleop?.leader_online);
 
   return (
     <header className="topbar">
@@ -74,6 +81,24 @@ export const TopBar: React.FC<TopBarProps> = ({
           {online ? "已连接" : "未连接"}
         </span>
         {telemetry && <span className="status mono">{telemetry.battery_pct.toFixed(0)}%</span>}
+        {onToggleTeleop && (
+          <button
+            type="button"
+            className={`btn-teleop-top ${teleopActive ? "active" : ""} ${leaderOnline ? "leader-online" : ""}`}
+            disabled={teleopBusy || (!teleopActive && (estop || !online))}
+            title={
+              teleopActive
+                ? "当前由主臂遥操电脑控制双臂，点击安全切回控制台（双臂原地保持，零掉臂）"
+                : leaderOnline
+                  ? `主臂遥操电脑 (${teleop?.leader_host ?? "192.168.1.149"}) 在线，点击切入双臂遥操`
+                  : `点击切入双臂遥操（等待主臂遥操电脑 ${teleop?.leader_host ?? "192.168.1.149"} 信号）`
+            }
+            onClick={() => onToggleTeleop(!teleopActive)}
+          >
+            <span className={`dot ${teleopActive ? "dot-teleop" : leaderOnline ? "dot-ready" : ""}`} />
+            {teleopBusy ? "切换中…" : teleopActive ? "遥操中 · 切回控制台" : "主臂遥操"}
+          </button>
+        )}
         {estop ? (
           <button
             type="button"

@@ -9,7 +9,7 @@ import { CameraPanel } from "../components/CameraPanel";
 import { LiftControlPanel } from "../components/LiftControlPanel";
 import { Field, KV, Panel, Segmented } from "../components/ui";
 import type { RobotConsoleClient } from "../store/robotStore";
-import type { ActionReceipt, ArmState } from "../types";
+import type { ActionReceipt, ArmState, TeleopArmState, TeleopPhase } from "../types";
 
 const RobotViewport3D = lazy(() =>
   import("../components/RobotViewport3D").then((m) => ({ default: m.RobotViewport3D }))
@@ -68,6 +68,18 @@ const GRIPPER_STATE_META: Record<string, { label: string; cls: string }> = {
   positioning: { label: "定位", cls: "lift-pill" },
 };
 
+const TELEOP_PHASE_META: Record<TeleopPhase, { label: string; cls: string }> = {
+  idle: { label: "空闲", cls: "lift-pill" },
+  starting: { label: "启动中", cls: "lift-pill lift-pill-warn" },
+  ready: { label: "轻动主臂接管", cls: "lift-pill lift-pill-warn" },
+  arming: { label: "接管中", cls: "lift-pill lift-pill-warn" },
+  aligning: { label: "5% 慢速对齐", cls: "lift-pill lift-pill-warn" },
+  active: { label: "跟随中", cls: "lift-pill lift-pill-ok" },
+  high_follow: { label: "高跟随 0xAD", cls: "lift-pill lift-pill-ok" },
+  hold: { label: "原地保持", cls: "lift-pill" },
+  error: { label: "异常", cls: "lift-pill lift-pill-danger" },
+};
+
 const KEY_TO_AXIS: Record<string, TwistAxis> = {
   w: "fx",
   s: "bx",
@@ -107,6 +119,8 @@ interface ArmPanelProps {
   side: "left" | "right";
   arm: ArmState | undefined;
   estopDisabled: boolean;
+  teleopActive: boolean;
+  teleopArm?: TeleopArmState;
   keyboardActive: boolean;
   onToggleKeyboard: () => void;
   sendCommand: (payload: Record<string, unknown>) => Promise<ActionReceipt>;
@@ -117,11 +131,14 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
   side,
   arm,
   estopDisabled,
+  teleopActive,
+  teleopArm,
   keyboardActive,
   onToggleKeyboard,
   sendCommand,
   sendStream,
 }) => {
+  const controlsDisabled = estopDisabled || teleopActive;
   const [refFrame, setRefFrame] = useState<ArmRefFrame>("base");
   const [stepLinM, setStepLinM] = useState(0.03);
   const [stepRotDeg, setStepRotDeg] = useState(15);
@@ -137,8 +154,8 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
   refFrameRef.current = refFrame;
   const tierIdxRef = useRef(tierIdx);
   tierIdxRef.current = tierIdx;
-  const estopRef = useRef(estopDisabled);
-  estopRef.current = estopDisabled;
+  const estopRef = useRef(controlsDisabled);
+  estopRef.current = controlsDisabled;
 
   const showReject = useCallback((msg: string) => {
     setRejectMsg(msg);
@@ -253,8 +270,8 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
   }, [stopKeyboardStream]);
 
   useEffect(() => {
-    if (estopDisabled) releaseKeyboard();
-  }, [estopDisabled, releaseKeyboard]);
+    if (controlsDisabled) releaseKeyboard();
+  }, [controlsDisabled, releaseKeyboard]);
 
   useEffect(() => {
     const onVis = () => {
@@ -398,9 +415,14 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <span className={posturePillClass}>{postureLabel}</span>
           <button
             type="button"
-            className={`tool ${keyboardActive ? "on" : ""}`}
-            aria-pressed={keyboardActive}
-            title={`开启后可用 WASD/RF 平移，QE/IK/JL 旋转（按当前${refFrame === "tool" ? "指尖系 Tool" : "基座系 Base"}）`}
+            className={`tool ${keyboardActive && !teleopActive ? "on" : ""}`}
+            aria-pressed={keyboardActive && !teleopActive}
+            disabled={teleopActive}
+            title={
+              teleopActive
+                ? "主臂遥操接管中，切回控制台后可用键盘控制"
+                : `开启后可用 WASD/RF 平移，QE/IK/JL 旋转（按当前${refFrame === "tool" ? "指尖系 Tool" : "基座系 Base"}）`
+            }
             onClick={onToggleKeyboard}
           >
             键盘
@@ -419,6 +441,21 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
       fill
       scroll
     >
+      {teleopActive && (
+        <div className="teleop-arm-lock" role="status">
+          <div className="teleop-arm-lock-head">
+            <span className={(TELEOP_PHASE_META[teleopArm?.phase ?? "starting"] ?? TELEOP_PHASE_META.starting).cls}>
+              {(TELEOP_PHASE_META[teleopArm?.phase ?? "starting"] ?? TELEOP_PHASE_META.starting).label}
+              {typeof teleopArm?.align_error_deg === "number" ? ` ${teleopArm.align_error_deg.toFixed(1)}°` : ""}
+            </span>
+            {teleopArm?.gripper_forwarding && <span className="lift-pill lift-pill-ok">夹爪随动</span>}
+          </div>
+          <p className="teleop-arm-lock-msg">
+            {teleopArm?.last_message || "主臂遥操接管中，网页端机械臂按钮已锁定"}
+          </p>
+        </div>
+      )}
+
       {arm && !arm.enabled && (
         <div
           className="arm-alert"
@@ -457,7 +494,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
         speedRotRps={tier.rot}
         stepLinM={stepLinM}
         stepRotDeg={stepRotDeg}
-        disabled={estopDisabled}
+        disabled={controlsDisabled}
         onEmitTwist={handleTrackpadTwist}
         onStopTwist={emitZeroTwist}
         onEmitDelta={handleTrackpadDelta}
@@ -493,7 +530,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
         <button
           type="button"
           className="btn btn-soft btn-sm btn-emph"
-          disabled={estopDisabled}
+          disabled={controlsDisabled}
           onClick={() => grip("open")}
         >
           张开
@@ -501,7 +538,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
         <button
           type="button"
           className="btn btn-primary btn-sm btn-emph"
-          disabled={estopDisabled}
+          disabled={controlsDisabled}
           title="持续闭合直至达到目标夹持力阈值并锁定保持；欠力自动补紧"
           onClick={() => grip("close")}
         >
@@ -515,7 +552,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className={`btn btn-sm btn-emph ${posture === "folded" ? "btn-primary" : "btn-soft"}`}
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             onClick={() => preset("ready")}
           >
             展开工作位
@@ -523,7 +560,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-soft btn-sm btn-emph"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             title="移动至桌面俯视预抓取姿态（夹爪垂直向下，便于桌面目标抓取）"
             onClick={() => preset("top_down")}
           >
@@ -532,7 +569,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-emph"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             onClick={() => preset("fold")}
           >
             折叠收纳
@@ -552,7 +589,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-soft btn-sm btn-emph"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             title="向机身外侧平滑旋转基座 20°（最大 ±149.5°，注意腕部相机线束余量）"
             onClick={() => baseYawDelta(20)}
           >
@@ -561,7 +598,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-sm"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             title="向机身前方平滑转回 20°"
             onClick={() => baseYawDelta(-20)}
           >
@@ -572,7 +609,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-sm"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             title="将基座转回正前方工作角"
             onClick={() => baseYawTarget(9)}
           >
@@ -581,7 +618,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-emph"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             title="向外侧旋转至 90°（面向机身侧面）"
             onClick={() => baseYawTarget(90)}
           >
@@ -590,7 +627,7 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
           <button
             type="button"
             className="btn btn-sm btn-emph"
-            disabled={estopDisabled}
+            disabled={controlsDisabled}
             title="向外侧旋转至 135°（面向机身侧后方，注意腕部相机线束余量）"
             onClick={() => baseYawTarget(135)}
           >
@@ -624,10 +661,10 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
 
           <Field label="辅助姿态">
             <div className="btn-grid-2">
-              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("top_down")}>
+              <button type="button" className="btn btn-sm" disabled={controlsDisabled} onClick={() => preset("top_down")}>
                 俯视预抓
               </button>
-              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("lift_test")}>
+              <button type="button" className="btn btn-sm" disabled={controlsDisabled} onClick={() => preset("lift_test")}>
                 试提 5 cm
               </button>
             </div>
@@ -635,13 +672,13 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
 
           <Field label="腕部相机视角">
             <div className="btn-grid-3 arm-look-grid">
-              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("look_forward")}>
+              <button type="button" className="btn btn-sm" disabled={controlsDisabled} onClick={() => preset("look_forward")}>
                 前视
               </button>
-              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("look_inward")}>
+              <button type="button" className="btn btn-sm" disabled={controlsDisabled} onClick={() => preset("look_inward")}>
                 内看
               </button>
-              <button type="button" className="btn btn-sm" disabled={estopDisabled} onClick={() => preset("look_outward")}>
+              <button type="button" className="btn btn-sm" disabled={controlsDisabled} onClick={() => preset("look_outward")}>
                 外看
               </button>
             </div>
@@ -690,7 +727,45 @@ const ArmPanel: React.FC<ArmPanelProps> = ({
 export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) => {
   const { telemetry, sendCommand, sendStream, queryDepth } = client;
   const [kbTarget, setKbTarget] = useState<KeyboardArmTarget>("off");
+  const [teleopBusy, setTeleopBusy] = useState(false);
+  const [teleopMsg, setTeleopMsg] = useState<string | null>(null);
   const estopDisabled = telemetry?.action_state === "ESTOP";
+  const teleop = telemetry?.teleop;
+  const teleopActive = Boolean(teleop?.active);
+  const leaderOnline = Boolean(teleop?.leader_online);
+
+  useEffect(() => {
+    if (teleopActive) {
+      setKbTarget("off");
+    }
+  }, [teleopActive]);
+
+  const toggleTeleop = useCallback(
+    async (enable: boolean) => {
+      setTeleopBusy(true);
+      setTeleopMsg(null);
+      try {
+        const rec = await sendCommand({
+          cmd: "arm_teleop",
+          enable,
+          arms: "both",
+          high_follow: true,
+          slow_align: true,
+        });
+        if (!rec.ok) {
+          setTeleopMsg(rec.message || "主臂遥操切换失败");
+        }
+      } catch (err) {
+        setTeleopMsg(err instanceof Error ? err.message : "主臂遥操切换失败");
+      } finally {
+        setTeleopBusy(false);
+      }
+    },
+    [sendCommand]
+  );
+
+  const leftPhaseMeta = TELEOP_PHASE_META[teleop?.left.phase ?? "idle"] ?? TELEOP_PHASE_META.idle;
+  const rightPhaseMeta = TELEOP_PHASE_META[teleop?.right.phase ?? "idle"] ?? TELEOP_PHASE_META.idle;
 
   return (
     <div className="layout layout-manip">
@@ -698,6 +773,8 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
         side="left"
         arm={telemetry?.left_arm}
         estopDisabled={estopDisabled}
+        teleopActive={teleopActive}
+        teleopArm={teleop?.left}
         keyboardActive={kbTarget === "left"}
         onToggleKeyboard={() => setKbTarget((cur) => (cur === "left" ? "off" : "left"))}
         sendCommand={sendCommand}
@@ -705,6 +782,54 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
       />
 
       <div className="column">
+        <div className="teleop-strip">
+          <div className="teleop-strip-left">
+            <span className="teleop-strip-title">双臂控制源</span>
+            <span className={`lift-pill ${teleopActive ? "lift-pill-warn" : "lift-pill-ok"}`}>
+              {teleopActive ? "主臂遥操" : "Web 控制台"}
+            </span>
+            <span className="teleop-strip-meta">
+              <span className={`dot ${leaderOnline ? "dot-ready" : ""}`} />
+              主臂遥操电脑 ({teleop?.leader_host ?? "192.168.1.149"})：
+              {leaderOnline ? "在线" : "未收到心跳"}
+              {!teleopActive && leaderOnline && teleop?.left.leader_hz ? (
+                <span className="mono"> · L {teleop.left.leader_hz.toFixed(0)}Hz / R {teleop.right.leader_hz.toFixed(0)}Hz</span>
+              ) : null}
+            </span>
+            {teleopActive && (
+              <span className="teleop-strip-phases">
+                <span className={leftPhaseMeta.cls}>左：{leftPhaseMeta.label}</span>
+                <span className={rightPhaseMeta.cls}>右：{rightPhaseMeta.label}</span>
+              </span>
+            )}
+          </div>
+          <div className="teleop-strip-right">
+            {teleopActive ? (
+              <button
+                type="button"
+                className="btn btn-xs btn-primary btn-emph"
+                disabled={teleopBusy}
+                onClick={() => void toggleTeleop(false)}
+              >
+                {teleopBusy ? "切回中…" : "切回控制台"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-xs btn-soft btn-emph"
+                disabled={teleopBusy || estopDisabled}
+                title="暂停网页端双臂 CAN 发送并拉起 Wi-Fi 遥操高跟随（0xAD），底盘/升降/相机/三维孪生保持在线"
+                onClick={() => void toggleTeleop(true)}
+              >
+                {teleopBusy ? "启动中…" : "切入主臂遥操"}
+              </button>
+            )}
+          </div>
+          {(teleopMsg || teleop?.last_error) && (
+            <div className="teleop-strip-err">{teleopMsg || teleop?.last_error}</div>
+          )}
+        </div>
+
         <div className="stage-top-split cam-scene-main">
           <CameraPanel
             cameraId="scene"
@@ -717,7 +842,7 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
             <RobotViewport3D
               telemetry={telemetry}
               title="双臂三维模型"
-              subtitle="实时关节 · 自碰撞高亮"
+              subtitle={teleopActive ? "主臂遥操实时镜像" : "实时关节 · 自碰撞高亮"}
               defaultPreset="arms"
             />
           </Suspense>
@@ -739,6 +864,8 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
         side="right"
         arm={telemetry?.right_arm}
         estopDisabled={estopDisabled}
+        teleopActive={teleopActive}
+        teleopArm={teleop?.right}
         keyboardActive={kbTarget === "right"}
         onToggleKeyboard={() => setKbTarget((cur) => (cur === "right" ? "off" : "right"))}
         sendCommand={sendCommand}

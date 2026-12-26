@@ -6,6 +6,7 @@ from .commands import (
     ArmDeltaCommand,
     ArmGripperCommand,
     ArmPresetCommand,
+    ArmTeleopCommand,
     ArmTwistCommand,
     BaseMoveCommand,
     CommandEnvelope,
@@ -37,6 +38,8 @@ from .telemetry import (
     Pose2D,
     Pose6D,
     SafetyState,
+    TeleopArmState,
+    TeleopState,
     TelemetryFrame,
 )
 
@@ -49,6 +52,7 @@ __all__ = [
     "ArmGripperCommand",
     "ArmPresetCommand",
     "ArmState",
+    "ArmTeleopCommand",
     "ArmTwistCommand",
     "BaseMoveCommand",
     "BaseState",
@@ -75,5 +79,7 @@ __all__ = [
     "SafetyState",
     "SavedMapSummary",
     "SemanticLandmark",
+    "TeleopArmState",
+    "TeleopState",
     "TelemetryFrame",
 ]

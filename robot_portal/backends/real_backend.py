@@ -15,6 +15,7 @@ from robot_portal.backends.lift_adapter import Ids850ProLiftAdapter
 from robot_portal.backends.navis_adapter import NavisAdapter
 from robot_portal.backends.piperx_adapter import PiperXHardwareAdapter
 from robot_portal.backends.ros_nav_adapter import RosNavAdapter
+from robot_portal.backends.teleop_bridge import WifiTeleopBridge
 from robot_portal.kinematics import (
     ForceGripperController,
     FourWheelSteeringKinematics,
@@ -31,6 +32,7 @@ from shared.protocol import (
     ArmGripperCommand,
     ArmPresetCommand,
     ArmState,
+    ArmTeleopCommand,
     ArmTwistCommand,
     BaseMoveCommand,
     BaseState,
@@ -52,6 +54,7 @@ from shared.protocol import (
     RemoteMapInfo,
     RobotModeCommand,
     SafetyState,
+    TeleopState,
     TelemetryFrame,
 )
 
@@ -89,6 +92,7 @@ class RealRobotBackend(RobotBackend):
         arm_adapter: PiperXHardwareAdapter | None = None,
         lift_adapter: Ids850ProLiftAdapter | None = None,
         camera_adapter: Any | None = None,
+        teleop_bridge: Any | None = None,
     ) -> None:
         self.config = config
         self.safety = SafetyGuard(config)
@@ -118,6 +122,8 @@ class RealRobotBackend(RobotBackend):
             raise ValueError(f"Unsupported backend.nav_driver: {nav_driver!r} (expected 'ros' or 'navis')")
         self.arms_hw = arm_adapter or PiperXHardwareAdapter(config, ros_adapter=self.ros)
         self.lift_hw: Any = lift_adapter or Ids850ProLiftAdapter(config, ros_adapter=self.ros)
+        self.teleop_bridge: Any = teleop_bridge if teleop_bridge is not None else WifiTeleopBridge(config)
+        self._teleop_sides: set[str] = set()
         self.camera_hw: Any | None = camera_adapter
         if self.camera_hw is None:
             cam_driver = str(config.get("backend", {}).get("camera_driver", "auto")).lower()
@@ -315,9 +321,18 @@ class RealRobotBackend(RobotBackend):
                 self.camera_hw.connect()
             self._sync_from_hardware(reset_setpoints=True)
             self._last_action_summary = "真机后端已连接就绪"
+        try:
+            self.teleop_bridge.start_monitor()
+        except Exception:
+            pass
 
     def close(self) -> None:
+        try:
+            self.teleop_bridge.close()
+        except Exception:
+            pass
         with self._lock:
+            self._teleop_sides.clear()
             self._vel_cmd_expire_mono = 0.0
             self._reset_base_motion_state()
             self._base.vx = self._base.vy = self._base.wz = 0.0
@@ -1151,8 +1166,10 @@ class RealRobotBackend(RobotBackend):
         watchdog_fired = False
         watchdog_cancel_nav = False
         lift_collision_stop = False
+        teleop_active_before = False
         with self._lock:
             now = time.monotonic()
+            teleop_active_before = bool(self._teleop_sides)
             self._sync_from_hardware(reset_setpoints=False)
 
             if self.safety.check_watchdog(now):
@@ -1207,10 +1224,24 @@ class RealRobotBackend(RobotBackend):
 
                 # 2. Concurrent dual-arm smooth trajectories or differential kinematics + force gripper loop
                 for side in ("left", "right"):
+                    arm = self._arms[side]
+                    if side in self._teleop_sides:
+                        # Leader teleop owns CAN TX for this arm; stay read-only and mirror measured pose
+                        self._arm_trajectories[side].clear()
+                        self._arm_twists[side] = (np.zeros(6, dtype=float), "base", 0.0)
+                        self._arm_twist_filt[side] = np.zeros(6, dtype=float)
+                        arm.tcp_vel_base = [0.0] * 6
+                        self._arm_overtorque_s[side] = 0.0
+                        self._arm_stall_s[side] = 0.0
+                        self._arm_q_cmd[side] = np.asarray(arm.joints_rad[:6], dtype=float)
+                        self._arm_setpoints[side] = arm.end_pose.model_copy()
+                        if self._arm_gripper_feedback_ok[side]:
+                            self._gripper_ctrl[side].sync_passive(arm.gripper_width_m)
+                            arm.gripper_state = self._gripper_ctrl[side].state
+                        continue
                     if not self._check_arm_contact_hold(side, dt, now):
                         if not self._step_arm_trajectory(side):
                             self._step_arm_differential(side, dt, now)
-                    arm = self._arms[side]
                     if not self._arm_gripper_feedback_ok[side]:
                         self._gripper_ctrl[side].halt_on_feedback_loss(arm.gripper_width_m)
                         arm.gripper_state = self._gripper_ctrl[side].state
@@ -1272,6 +1303,13 @@ class RealRobotBackend(RobotBackend):
                     self._estop_zero_sent = True
 
         if watchdog_fired:
+            if teleop_active_before or self.teleop_bridge.is_active():
+                try:
+                    self.teleop_bridge.stop(record_error="看门狗超时，已自动停止主臂遥操")
+                except Exception:
+                    pass
+                with self._lock:
+                    self._teleop_sides.clear()
             try:
                 self.ros.publish_cmd_vel(0.0, 0.0, 0.0)
             except Exception:
@@ -1298,6 +1336,10 @@ class RealRobotBackend(RobotBackend):
                 pass
             with self._lock:
                 self._lift = self.lift_hw.get_lift_state()
+        elif teleop_active_before:
+            unexpected = self.teleop_bridge.poll_unexpected_exit()
+            if unexpected is not None:
+                self._exit_teleop_to_console(reason=unexpected, hold_current=True, is_error=True)
 
     def handle_command(self, envelope: CommandEnvelope) -> ActionReceipt:
         p = envelope.payload
@@ -1394,7 +1436,9 @@ class RealRobotBackend(RobotBackend):
                         return ActionReceipt(request_id=req_id, ok=False, cmd=p.cmd, message=reason)
             return self._exec_lift(req_id, p)
 
-        # Arm preset & base-yaw planning & trajectory collision pre-check run off-lock so 20 Hz step() never stalls
+        # Arm preset, base-yaw, and Wi-Fi teleop mode switches run off-lock so 20 Hz step() never stalls
+        if isinstance(p, ArmTeleopCommand):
+            return self._exec_arm_teleop(req_id, p)
         if isinstance(p, ArmPresetCommand):
             return self._exec_arm_preset(req_id, p)
         if isinstance(p, ArmBaseYawCommand):
@@ -1516,7 +1560,107 @@ class RealRobotBackend(RobotBackend):
     def _requires_hw_arm_enable(self) -> bool:
         return str(getattr(self.arms_hw, "driver", "noop")).lower() in ("pyagxarm", "piper_sdk")
 
+    def _check_console_arm_allowed_locked(self, sides: tuple[str, ...]) -> tuple[bool, str]:
+        owned = [s for s in sides if s in self._teleop_sides]
+        if owned:
+            return False, "当前为主臂遥操控制模式，请先切回控制台再操作网页端机械臂"
+        return True, ""
+
+    def _exit_teleop_to_console(
+        self,
+        *,
+        reason: str = "operator",
+        hold_current: bool = True,
+        is_error: bool = False,
+    ) -> tuple[bool, str]:
+        was_active = bool(self._teleop_sides) or self.teleop_bridge.is_active()
+        ok_stop, stop_msg = self.teleop_bridge.stop(record_error=(reason if is_error else None))
+        if was_active and hold_current:
+            time.sleep(0.04)
+        ok_hold, hold_msg = self.arms_hw.exit_teleop_passthrough(("left", "right"), hold_current=hold_current)
+        with self._lock:
+            self._teleop_sides.clear()
+            for side in ("left", "right"):
+                self._arm_epoch[side] += 1
+                self._arm_trajectories[side].clear()
+                self._arm_twists[side] = (np.zeros(6, dtype=float), "base", 0.0)
+                self._arm_twist_filt[side] = np.zeros(6, dtype=float)
+                self._arm_overtorque_s[side] = 0.0
+                self._arm_stall_s[side] = 0.0
+                self._arms[side].tcp_vel_base = [0.0] * 6
+            self._sync_from_hardware(reset_setpoints=True)
+            if is_error:
+                summary = f"主臂遥操已中断并安全切回控制台（双臂原地保持）: {reason}"
+            elif not ok_stop or not ok_hold:
+                summary = f"已切回控制台模式（注意：{stop_msg if not ok_stop else hold_msg}）"
+            else:
+                summary = "已切回控制台模式（双臂原地保持，零掉臂）"
+            self._last_action_summary = summary
+        return (ok_stop and ok_hold), summary
+
+    def _exec_arm_teleop(self, req_id: str, cmd: ArmTeleopCommand) -> ActionReceipt:
+        with self._lock:
+            self.safety.register_client_activity()
+            if cmd.enable:
+                ok_move, reason = self._can_move_locked()
+                if not ok_move:
+                    return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=reason)
+
+        if not cmd.enable:
+            ok, msg = self._exit_teleop_to_console(reason="operator", hold_current=True, is_error=False)
+            return ActionReceipt(
+                request_id=req_id,
+                ok=ok,
+                cmd=cmd.cmd,
+                message=msg,
+                details={"teleop": self.teleop_bridge.get_state().model_dump()},
+            )
+
+        sides: tuple[str, ...] = ("left", "right") if cmd.arms == "both" else (cmd.arms,)
+        with self._lock:
+            for s in sides:
+                self._arm_epoch[s] += 1
+                self._arm_trajectories[s].clear()
+                self._arm_twists[s] = (np.zeros(6, dtype=float), "base", 0.0)
+                self._arm_twist_filt[s] = np.zeros(6, dtype=float)
+                self._arm_overtorque_s[s] = 0.0
+                self._arm_stall_s[s] = 0.0
+                self._arms[s].tcp_vel_base = [0.0] * 6
+                self._gripper_ctrl[s].sync_passive(self._arms[s].gripper_width_m)
+            self._teleop_sides = set(sides)
+
+        # Strict single-writer handoff: silence portal CAN TX BEFORE starting piper_arm_trial.py
+        self.arms_hw.enter_teleop_passthrough(sides)
+        ok, msg = self.teleop_bridge.start(
+            sides=sides,
+            high_follow=cmd.high_follow,
+            slow_align=cmd.slow_align,
+            leader_host=cmd.leader_host,
+        )
+        if not ok:
+            self._exit_teleop_to_console(reason=msg, hold_current=True, is_error=True)
+            return ActionReceipt(
+                request_id=req_id,
+                ok=False,
+                cmd=cmd.cmd,
+                message=msg,
+                details={"teleop": self.teleop_bridge.get_state().model_dump()},
+            )
+
+        with self._lock:
+            self._last_action_summary = msg
+        return ActionReceipt(
+            request_id=req_id,
+            ok=True,
+            cmd=cmd.cmd,
+            message=msg,
+            details={"teleop": self.teleop_bridge.get_state().model_dump()},
+        )
+
     def _exec_arm_twist(self, req_id: str, cmd: ArmTwistCommand) -> ActionReceipt:
+        ok_arm, teleop_msg = self._check_console_arm_allowed_locked((cmd.arm,))
+        if not ok_arm:
+            return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=teleop_msg, clamped=True)
         arm = self._arms[cmd.arm]
         side_cn = "左臂" if cmd.arm == "left" else "右臂"
         self._arm_epoch[cmd.arm] += 1
@@ -1561,6 +1705,9 @@ class RealRobotBackend(RobotBackend):
         return ActionReceipt(request_id=req_id, ok=True, cmd=cmd.cmd, message=msg)
 
     def _exec_arm_delta(self, req_id: str, cmd: ArmDeltaCommand) -> ActionReceipt:
+        ok_arm, teleop_msg = self._check_console_arm_allowed_locked((cmd.arm,))
+        if not ok_arm:
+            return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=teleop_msg, clamped=True)
         arm = self._arms[cmd.arm]
         other_side = "right" if cmd.arm == "left" else "left"
         other = self._arms[other_side]
@@ -1737,6 +1884,9 @@ class RealRobotBackend(RobotBackend):
         )
 
     def _exec_arm_gripper(self, req_id: str, cmd: ArmGripperCommand) -> ActionReceipt:
+        ok_arm, teleop_msg = self._check_console_arm_allowed_locked((cmd.arm,))
+        if not ok_arm:
+            return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=teleop_msg, clamped=True)
         arm = self._arms[cmd.arm]
         ctrl = self._gripper_ctrl[cmd.arm]
         side_cn = "左爪" if cmd.arm == "left" else "右爪"
@@ -1871,6 +2021,9 @@ class RealRobotBackend(RobotBackend):
             ok_move, reason = self._can_move_locked()
             if not ok_move:
                 return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=reason)
+            ok_arm, teleop_msg = self._check_console_arm_allowed_locked(sides)
+            if not ok_arm:
+                return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=teleop_msg, clamped=True)
             missing_fb = [s for s in sides if not self._arm_joints_feedback_ok[s]]
             if missing_fb:
                 msg = f"机械臂关节反馈丢失/过期 ({', '.join(missing_fb)})，拒绝执行预设运动"
@@ -2144,6 +2297,9 @@ class RealRobotBackend(RobotBackend):
             ok_move, reason = self._can_move_locked()
             if not ok_move:
                 return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=reason)
+            ok_arm, teleop_msg = self._check_console_arm_allowed_locked((side,))
+            if not ok_arm:
+                return ActionReceipt(request_id=req_id, ok=False, cmd=cmd.cmd, message=teleop_msg, clamped=True)
             if not self._arm_joints_feedback_ok[side]:
                 msg = f"{side_cn}关节反馈丢失/过期，拒绝旋转基座"
                 self._arms[side].ik_status = "feedback_lost"
@@ -2525,6 +2681,9 @@ class RealRobotBackend(RobotBackend):
                 warnings.append("机械臂 IK 不可达/超限已拒绝")
 
             map_meta = self.ros.get_map_meta()
+            teleop_state: TeleopState = self.teleop_bridge.get_state()
+            if teleop_state.last_error:
+                warnings.append(teleop_state.last_error)
             any_traj = bool(self._arm_trajectories["left"] or self._arm_trajectories["right"])
             action_state = "ESTOP" if self.safety.estop_active else ("BUSY" if any_traj else "READY")
             return TelemetryFrame(
@@ -2552,6 +2711,7 @@ class RealRobotBackend(RobotBackend):
                     ik_error_active=ik_err_active,
                     active_warnings=warnings,
                 ),
+                teleop=teleop_state,
             )
 
     def get_camera_jpeg(self, camera_id: str, depth: bool = False) -> bytes:
@@ -2599,6 +2759,20 @@ class RealRobotBackend(RobotBackend):
 
         # Stop every actuator outside self._lock so slow/failing stop RPCs never deadlock or hide errors
         try:
+            # Always stop Wi-Fi teleop BEFORE arms_hw.stop_all() so piper_arm_trial never fights hold_all()
+            if self._teleop_sides or self.teleop_bridge.is_active():
+                try:
+                    t_ok, t_msg = self.teleop_bridge.stop()
+                    stop_results["teleop"] = {
+                        "ok": bool(t_ok),
+                        "status": "confirmed" if t_ok else "failed",
+                        "message": str(t_msg),
+                    }
+                except Exception as exc:
+                    stop_results["teleop"] = {"ok": False, "status": "failed", "message": str(exc)}
+                with self._lock:
+                    self._teleop_sides.clear()
+
             try:
                 self.ros.publish_cmd_vel(0.0, 0.0, 0.0)
                 if hasattr(self.ros, "get_last_base_stop_detail"):

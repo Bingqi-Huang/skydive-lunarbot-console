@@ -37,6 +37,7 @@ from shared.protocol import (
     ArmGripperCommand,
     ArmPresetCommand,
     ArmState,
+    ArmTeleopCommand,
     ArmTwistCommand,
     BaseMoveCommand,
     BaseState,
@@ -58,6 +59,8 @@ from shared.protocol import (
     Pose6D,
     RobotModeCommand,
     SafetyState,
+    TeleopArmState,
+    TeleopState,
     TelemetryFrame,
 )
 
@@ -88,6 +91,19 @@ class MockRobotBackend(RobotBackend):
         self._nav_epoch: int = 0
         self._arm_epoch: dict[str, int] = {"left": 0, "right": 0}
         self._control_loop_fault: str | None = None
+        teleop_cfg = config.get("teleop", {}) or {}
+        self._teleop_sides: set[str] = set()
+        self._teleop_state = TeleopState(
+            active=False,
+            control_source="console",
+            leader_host=str(teleop_cfg.get("leader_host", "192.168.1.149")),
+            high_follow=bool(teleop_cfg.get("high_follow", True)),
+            slow_align=bool(teleop_cfg.get("slow_align", True)),
+            leader_online=True,
+            left=TeleopArmState(side="left", leader_online=True, leader_hz=10.0),
+            right=TeleopArmState(side="right", leader_online=True, leader_hz=10.0),
+            summary="控制台控制 · 仿真主臂在线",
+        )
         mock_cfg = config.get("mock", {})
         use_mujoco = bool(mock_cfg.get("use_mujoco_cameras", True))
         self._mujoco_renderer: MuJoCoCameraRenderer | None = (
@@ -788,8 +804,27 @@ class MockRobotBackend(RobotBackend):
 
         # Arm preset & base-yaw planning & trajectory collision pre-check run off-lock so 20 Hz step() never stalls
         if isinstance(p, ArmPresetCommand):
+            with self._lock:
+                sides = ("left", "right") if p.arm == "both" else (p.arm,)
+                if any(s in self._teleop_sides for s in sides):
+                    return ActionReceipt(
+                        request_id=req_id,
+                        ok=False,
+                        cmd=p.cmd,
+                        message="当前为主臂遥操控制模式，请先切回控制台再操作网页端机械臂",
+                        clamped=True,
+                    )
             return self._exec_arm_preset(req_id, p)
         if isinstance(p, ArmBaseYawCommand):
+            with self._lock:
+                if p.arm in self._teleop_sides:
+                    return ActionReceipt(
+                        request_id=req_id,
+                        ok=False,
+                        cmd=p.cmd,
+                        message="当前为主臂遥操控制模式，请先切回控制台再操作网页端机械臂",
+                        clamped=True,
+                    )
             return self._exec_arm_base_yaw(req_id, p)
 
         with self._lock:
@@ -845,11 +880,37 @@ class MockRobotBackend(RobotBackend):
 
             if isinstance(p, BaseMoveCommand):
                 return self._exec_base_move(req_id, p)
+            if isinstance(p, ArmTeleopCommand):
+                return self._exec_arm_teleop(req_id, p)
             if isinstance(p, ArmTwistCommand):
+                if p.arm in self._teleop_sides:
+                    return ActionReceipt(
+                        request_id=req_id,
+                        ok=False,
+                        cmd=p.cmd,
+                        message="当前为主臂遥操控制模式，请先切回控制台再操作网页端机械臂",
+                        clamped=True,
+                    )
                 return self._exec_arm_twist(req_id, p)
             if isinstance(p, ArmDeltaCommand):
+                if p.arm in self._teleop_sides:
+                    return ActionReceipt(
+                        request_id=req_id,
+                        ok=False,
+                        cmd=p.cmd,
+                        message="当前为主臂遥操控制模式，请先切回控制台再操作网页端机械臂",
+                        clamped=True,
+                    )
                 return self._exec_arm_delta(req_id, p)
             if isinstance(p, ArmGripperCommand):
+                if p.arm in self._teleop_sides:
+                    return ActionReceipt(
+                        request_id=req_id,
+                        ok=False,
+                        cmd=p.cmd,
+                        message="当前为主臂遥操控制模式，请先切回控制台再操作网页端机械臂",
+                        clamped=True,
+                    )
                 return self._exec_arm_gripper(req_id, p)
             if isinstance(p, LiftCommand):
                 return self._exec_lift(req_id, p)
@@ -1723,7 +1784,58 @@ class MockRobotBackend(RobotBackend):
                     ik_error_active=ik_err_active,
                     active_warnings=warnings,
                 ),
+                teleop=self._teleop_state.model_copy(deep=True),
             )
+
+    def _exec_arm_teleop(self, req_id: str, cmd: ArmTeleopCommand) -> ActionReceipt:
+        if cmd.enable:
+            sides = ("left", "right") if cmd.arms == "both" else (cmd.arms,)
+            self._teleop_sides = set(sides)
+            self._clear_arm_twists()
+            leader = (cmd.leader_host or self._teleop_state.leader_host).strip() or self._teleop_state.leader_host
+            self._teleop_state = TeleopState(
+                active=True,
+                control_source="teleop",
+                leader_host=leader,
+                high_follow=cmd.high_follow,
+                slow_align=cmd.slow_align,
+                leader_online=True,
+                left=TeleopArmState(
+                    side="left",
+                    leader_online=True,
+                    phase=("high_follow" if "left" in sides else "idle"),
+                    last_message=("高跟随接管中 (仿真)" if "left" in sides else ""),
+                ),
+                right=TeleopArmState(
+                    side="right",
+                    leader_online=True,
+                    phase=("high_follow" if "right" in sides else "idle"),
+                    last_message=("高跟随接管中 (仿真)" if "right" in sides else ""),
+                ),
+                summary="主臂遥操 · 双臂高跟随中 (仿真)",
+            )
+            self._last_action_summary = "已切入主臂遥操模式（仿真）"
+        else:
+            self._teleop_sides.clear()
+            self._teleop_state = TeleopState(
+                active=False,
+                control_source="console",
+                leader_host=self._teleop_state.leader_host,
+                high_follow=self._teleop_state.high_follow,
+                slow_align=self._teleop_state.slow_align,
+                leader_online=True,
+                left=TeleopArmState(side="left", leader_online=True, leader_hz=10.0),
+                right=TeleopArmState(side="right", leader_online=True, leader_hz=10.0),
+                summary="控制台控制 · 仿真主臂在线",
+            )
+            self._last_action_summary = "已切回控制台模式（仿真）"
+        return ActionReceipt(
+            request_id=req_id,
+            ok=True,
+            cmd=cmd.cmd,
+            message=self._last_action_summary,
+            details={"teleop": self._teleop_state.model_dump()},
+        )
 
     # Neutral, low-saturation palette (BGR) so mock feeds sit quietly inside the light console.
     _C_WALL = (233, 240, 244)
@@ -1963,6 +2075,19 @@ class MockRobotBackend(RobotBackend):
         with self._lock:
             self._control_epoch += 1
             self._nav_epoch += 1
+            self._teleop_sides.clear()
+            if self._teleop_state.active:
+                self._teleop_state = TeleopState(
+                    active=False,
+                    control_source="console",
+                    leader_host=self._teleop_state.leader_host,
+                    high_follow=self._teleop_state.high_follow,
+                    slow_align=self._teleop_state.slow_align,
+                    leader_online=True,
+                    left=TeleopArmState(side="left", leader_online=True, leader_hz=10.0),
+                    right=TeleopArmState(side="right", leader_online=True, leader_hz=10.0),
+                    summary="控制台控制 · 急停已退出遥操",
+                )
             self.safety.engage_estop(reason)
             self._base.vx = self._base.vy = self._base.wz = 0.0
             self._base.steering_mode = "idle"

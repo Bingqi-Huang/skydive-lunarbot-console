@@ -30,6 +30,8 @@ export const LiftControlPanel: React.FC<LiftControlPanelProps> = ({
   }, []);
 
   const estopDisabled = telemetry?.action_state === "ESTOP";
+  const armsLockedByTeleop = Boolean(telemetry?.teleop?.active);
+  const armShortcutDisabled = estopDisabled || armsLockedByTeleop;
   const send = useCallback(
     (payload: Record<string, unknown>) => {
       void sendCommand(payload).then((rec) => {
@@ -240,7 +242,8 @@ export const LiftControlPanel: React.FC<LiftControlPanelProps> = ({
               <button
                 type="button"
                 className={`btn btn-xs btn-emph ${bothFolded ? "btn-primary" : "btn-soft"}`}
-                disabled={estopDisabled}
+                disabled={armShortcutDisabled}
+                title={armsLockedByTeleop ? "主臂遥操接管中，切回控制台后可用" : "双臂同步展开至工作位"}
                 onClick={() => send({ cmd: "arm_preset", arm: "both", preset: "ready" })}
               >
                 双臂展开
@@ -248,8 +251,12 @@ export const LiftControlPanel: React.FC<LiftControlPanelProps> = ({
               <button
                 type="button"
                 className="btn btn-soft btn-xs btn-emph"
-                disabled={estopDisabled}
-                title="双臂同步移动至桌面俯视预抓取姿态（夹爪垂直向下，便于直接抓取桌面目标）"
+                disabled={armShortcutDisabled}
+                title={
+                  armsLockedByTeleop
+                    ? "主臂遥操接管中，切回控制台后可用"
+                    : "双臂同步移动至桌面俯视预抓取姿态（夹爪垂直向下，便于直接抓取桌面目标）"
+                }
                 onClick={() => send({ cmd: "arm_preset", arm: "both", preset: "top_down" })}
               >
                 双臂桌面预抓
@@ -257,7 +264,8 @@ export const LiftControlPanel: React.FC<LiftControlPanelProps> = ({
               <button
                 type="button"
                 className="btn btn-xs btn-emph"
-                disabled={estopDisabled}
+                disabled={armShortcutDisabled}
+                title={armsLockedByTeleop ? "主臂遥操接管中，切回控制台后可用" : "双臂折叠收纳"}
                 onClick={() => send({ cmd: "arm_preset", arm: "both", preset: "fold" })}
               >
                 双臂折叠

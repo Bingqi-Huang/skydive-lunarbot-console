@@ -29,7 +29,7 @@
 | 雷达 / IMU | 速腾 Helios（`RSHELIOS_16P`，`6699`/`7788`）+ CH110 IMU | 激光雷达（`192.168.1.200`），`des_ip_addr` 指向 Navis 导航主机（`192.168.1.102`） | 由 Navis 导航主机接收点云建图导航；`NavisAdapter` 同步开启车体外轮廓自滤除（可按需切回主工控机 `nav_driver: "ros"`） |
 | 主工控机（`lunarbot-mini-pc`） | Ubuntu 22.04.5 LTS（ROS 2 Humble，双臂/相机/升降柱/`robot_portal`） | 静态 IP `192.168.1.148/24`，账号 `agilex`（**SSH 已改 Key-only，禁密码**） | `ROS_DOMAIN_ID=222`、`ROS_LOCALHOST_ONLY=1`；`robot_portal` 通过 `NavisAdapter` 桥接 Navis 导航主机，同时直控双臂、双升降柱与 3 路 D435i |
 | Navis 导航主机 | Ubuntu 18.04（商业 Navis 导航，ROS 1 环境） | `192.168.1.102`（当前主线 `nav_driver: "navis"`） | 接管 Ranger Mini 3.0 底盘 USB-CAN 与速腾激光雷达；HTTP `/apiUrl` + WS `:9090` |
-| 网络路由器 | 实验室主路由 + 车载子路由（均为 Xiaomi BE6500） | 实验室主路由（`192.168.1.1`，SSID `LunarBot`）；车载路由器（`192.168.1.129`） | 主臂遥操电脑原 IP `192.168.0.246`，接入 `LunarBot` 后待更新新 IP |
+| 网络路由器 | 实验室主路由 + 车载子路由（均为 Xiaomi BE6500） | 实验室主路由（`192.168.1.1`，SSID `LunarBot`）；车载路由器（`192.168.1.236` / 原 `.129`） | 主臂遥操电脑已静态绑定至 `192.168.1.149`（MAC `34:fd:70:73:79:68`，SSH 已配公钥，别名 `lunarbot-leader`） |
 
 ---
 
@@ -48,7 +48,7 @@
 
 3. **`robot_portal/backends/piperx_adapter.py`（✅ 已在实车验证并通过零掉臂加固）**
    - 已实现：`firmeware_version` / `interface="socketcan"` 透传、100 Hz CAN 微插值、固件加速度与负载预配置、`init_effector(AGX_GRIPPER)` 与闭环力控夹爪、重连时等待 6 轴驱动状态帧保留原有使能、无抱闸零掉臂原地锁止（`estop_hold_position: true` + `hold_all()`）、20 Hz 力矩/堵转/受阻原地锁止保护，以及完整一键清错恢复（`clear_joint_error(255) → reset() → 切回 CAN → enable(255) → move_j(q_now)`）。
-   - **与主臂遥操互斥**：控制台接管从臂前，**必须关闭双端 WiFi 遥操服务**（`lunarbot-arms-can.service` 启动时会自动停止主工控机上的 `piper-left-follower` / `piper-right-follower`）。
+   - **与主臂遥操无缝协同**：已在 `robot_portal` 内置 `WifiTeleopBridge` 与 CAN 写权让渡（`ArmTeleopCommand`），可在 Web Console 顶栏或操作页一键切换「Web 控制台 ↔ 主臂遥操」；切入遥操时控制台仅暂停双臂 CAN 写入（保留只读三维孪生、3 路相机、底盘、双升降柱与导航），切回或急停时自动停遥操并零掉臂原地锁止。
 
 4. **`robot_portal/backends/ros_nav_adapter.py`（✅ 已在主工控机 ROS 2 Humble 全栈验证）**
    - 已选定并验证 **路线 B — 主工控机开源 ROS 2 全栈**（`deploy/nav/`：`ranger_ros2` `can0` + `rslidar_sdk` + `pointcloud_to_laserscan` + `rf2o_laser_odometry` + Cartographer 2D SLAM + 按需 Nav2 导航）。
