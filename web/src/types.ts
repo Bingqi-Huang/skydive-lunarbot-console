@@ -1,5 +1,5 @@
 export type PageId = "explore" | "manipulate" | "navigate" | "interact";
-export type CameraId = "scene" | "left_wrist" | "right_wrist";
+export type CameraId = "scene" | "left_wrist" | "right_wrist" | "navis_front";
 
 export interface Pose2D {
   x: number;

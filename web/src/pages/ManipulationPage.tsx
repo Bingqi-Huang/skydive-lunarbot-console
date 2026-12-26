@@ -847,8 +847,9 @@ export const ManipulationPage: React.FC<ManipulationPageProps> = ({ client }) =>
             />
           </Suspense>
         </div>
-        <div className="wrist-row">
+        <div className="wrist-row wrist-row-3">
           <CameraPanel cameraId="left_wrist" title="左腕相机" showDepthToggle onQueryDepth={queryDepth} />
+          <CameraPanel cameraId="navis_front" title="底盘前视相机" subtitle="Navis · 低位" showDepthToggle />
           <CameraPanel cameraId="right_wrist" title="右腕相机" showDepthToggle onQueryDepth={queryDepth} />
         </div>
 

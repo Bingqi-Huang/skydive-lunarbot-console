@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { CameraPanel } from "../components/CameraPanel";
 import { MapCanvas } from "../components/MapCanvas";
 import { KV, Panel, Segmented } from "../components/ui";
 import type { RobotConsoleClient } from "../store/robotStore";
@@ -187,6 +188,14 @@ export const NavigationPage: React.FC<NavigationPageProps> = ({ client }) => {
       </Panel>
 
       <aside className="column sidebar">
+        <CameraPanel
+          cameraId="navis_front"
+          title="底盘前视相机"
+          subtitle="Navis · 低位避障"
+          showDepthToggle
+          className="nav-cam-panel"
+        />
+
         <Panel
           title="导航"
           extra={

@@ -1227,6 +1227,15 @@ button {
   gap: 12px;
 }
 
+.wrist-row.wrist-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.nav-cam-panel {
+  height: 224px;
+  flex: 0 0 auto;
+}
+
 .cam-scene-main {
   flex: 1.15;
   min-height: 0;
@@ -2568,6 +2577,10 @@ button {
 
   .wrist-row {
     gap: 10px;
+  }
+
+  .nav-cam-panel {
+    height: 204px;
   }
 
   .panel-body {

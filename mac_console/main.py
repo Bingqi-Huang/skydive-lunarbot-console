@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from mac_console.action_gate import ActionGate
+from mac_console.navis_camera import NAVIS_FRONT_CAMERA_ID, NavisVideoProxy
 from mac_console.portal_client import PortalClient
 from mac_console.semantic_map import SemanticMapStore, project_annotation_to_map
 from mac_console.voice_bus import VoiceInteractionBus, VoiceSimulateRequest
@@ -64,6 +65,7 @@ def create_console_app(
         portal_port=int(net.get("portal_port", 8100)),
         direct_backend=direct_backend,
     )
+    navis_cam = NavisVideoProxy(config, mock_mode=(direct_backend is not None))
     gate = ActionGate()
     semantics = SemanticMapStore(data_dir or (REPO_ROOT / "mac_console" / "data"))
 
@@ -196,6 +198,12 @@ def create_console_app(
 
     @app.get("/streams/{camera_id}/rgb")
     async def proxy_rgb(camera_id: str, request: Request) -> StreamingResponse:
+        if camera_id == NAVIS_FRONT_CAMERA_ID:
+            return StreamingResponse(
+                navis_cam.stream_mjpeg(depth=False, request=request),
+                media_type="multipart/x-mixed-replace; boundary=frame",
+                headers=_mjpeg_headers,
+            )
         if camera_id not in CAMERA_IDS:
             raise HTTPException(status_code=404, detail=f"Unknown camera: {camera_id}")
         return StreamingResponse(
@@ -206,6 +214,12 @@ def create_console_app(
 
     @app.get("/streams/{camera_id}/depth")
     async def proxy_depth(camera_id: str, request: Request) -> StreamingResponse:
+        if camera_id == NAVIS_FRONT_CAMERA_ID:
+            return StreamingResponse(
+                navis_cam.stream_mjpeg(depth=True, request=request),
+                media_type="multipart/x-mixed-replace; boundary=frame",
+                headers=_mjpeg_headers,
+            )
         if camera_id not in CAMERA_IDS:
             raise HTTPException(status_code=404, detail=f"Unknown camera: {camera_id}")
         return StreamingResponse(
@@ -216,6 +230,9 @@ def create_console_app(
 
     @app.get("/api/cameras/{camera_id}/snapshot")
     async def camera_snapshot(camera_id: str, depth: bool = False) -> Response:
+        if camera_id == NAVIS_FRONT_CAMERA_ID:
+            jpg = await navis_cam.get_snapshot(depth=depth)
+            return Response(content=jpg, media_type="image/jpeg")
         if camera_id not in CAMERA_IDS:
             raise HTTPException(status_code=404, detail=f"Unknown camera: {camera_id}")
         jpg = await portal.get_camera_snapshot(camera_id, depth=depth)
@@ -227,6 +244,8 @@ def create_console_app(
         u: float = Query(..., ge=0.0, le=1.0),
         v: float = Query(..., ge=0.0, le=1.0),
     ) -> DepthQueryResponse:
+        if camera_id == NAVIS_FRONT_CAMERA_ID:
+            return DepthQueryResponse(camera_id=camera_id, u=u, v=v, valid=False)
         if camera_id not in CAMERA_IDS:
             raise HTTPException(status_code=404, detail=f"Unknown camera: {camera_id}")
         return await portal.query_depth(camera_id, u, v)
