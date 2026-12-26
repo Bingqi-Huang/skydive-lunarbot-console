@@ -93,6 +93,17 @@ class ArmBaseYawCommand(BaseModel):
     target_deg: Optional[float] = Field(default=None, ge=-150.0, le=150.0)
 
 
+class ArmTeleopCommand(BaseModel):
+    """Toggle dual-arm CAN control ownership between Web Console and Wi-Fi leader teleoperation."""
+
+    cmd: Literal["arm_teleop"] = "arm_teleop"
+    enable: bool
+    arms: Literal["both", "left", "right"] = "both"
+    high_follow: bool = True
+    slow_align: bool = True
+    leader_host: Optional[str] = None
+
+
 class LiftCommand(BaseModel):
     cmd: Literal["lift"] = "lift"
     mode: Literal["step", "target", "preset", "rezero", "stop"] = "step"
@@ -131,6 +142,7 @@ CommandPayload = Union[
     ArmGripperCommand,
     ArmPresetCommand,
     ArmBaseYawCommand,
+    ArmTeleopCommand,
     LiftCommand,
     NavGoalCommand,
     NavCancelCommand,

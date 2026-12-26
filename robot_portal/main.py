@@ -323,7 +323,7 @@ def create_portal_app(backend: RobotBackend | None = None) -> FastAPI:
             except Exception:
                 pass
 
-        _ASYNC_CMDS = {"nav_goal", "nav_cancel", "nav_initial_pose", "robot_mode", "lift", "arm_preset", "arm_base_yaw", "estop"}
+        _ASYNC_CMDS = {"nav_goal", "nav_cancel", "nav_initial_pose", "robot_mode", "lift", "arm_preset", "arm_base_yaw", "arm_teleop", "estop"}
 
         push_task = asyncio.create_task(_push_telemetry())
         try:

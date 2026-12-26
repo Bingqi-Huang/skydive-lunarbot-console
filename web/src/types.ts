@@ -69,6 +69,40 @@ export interface LiftState {
   warning?: string | null;
 }
 
+export type TeleopPhase =
+  | "idle"
+  | "starting"
+  | "ready"
+  | "arming"
+  | "aligning"
+  | "active"
+  | "high_follow"
+  | "hold"
+  | "error";
+
+export interface TeleopArmState {
+  side: "left" | "right";
+  leader_online: boolean;
+  leader_hz: number;
+  phase: TeleopPhase;
+  align_error_deg?: number | null;
+  gripper_forwarding?: boolean;
+  last_message?: string;
+}
+
+export interface TeleopState {
+  active: boolean;
+  control_source: "console" | "teleop";
+  leader_host: string;
+  high_follow: boolean;
+  slow_align: boolean;
+  leader_online: boolean;
+  left: TeleopArmState;
+  right: TeleopArmState;
+  last_error?: string | null;
+  summary: string;
+}
+
 export interface TelemetryFrame {
   timestamp_ms: number;
   backend_mode: "mock" | "real";
@@ -121,6 +155,7 @@ export interface TelemetryFrame {
     ik_error_active?: boolean;
     active_warnings: string[];
   };
+  teleop?: TeleopState;
 }
 
 export interface SemanticLandmark {

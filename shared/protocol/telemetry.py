@@ -130,6 +130,39 @@ class SafetyState(BaseModel):
     active_warnings: list[str] = Field(default_factory=list)
 
 
+class TeleopArmState(BaseModel):
+    side: Literal["left", "right"]
+    leader_online: bool = False
+    leader_hz: float = 0.0
+    phase: Literal[
+        "idle",
+        "starting",
+        "ready",
+        "arming",
+        "aligning",
+        "active",
+        "high_follow",
+        "hold",
+        "error",
+    ] = "idle"
+    align_error_deg: Optional[float] = None
+    gripper_forwarding: bool = False
+    last_message: str = ""
+
+
+class TeleopState(BaseModel):
+    active: bool = False
+    control_source: Literal["console", "teleop"] = "console"
+    leader_host: str = "192.168.1.149"
+    high_follow: bool = True
+    slow_align: bool = True
+    leader_online: bool = False
+    left: TeleopArmState = Field(default_factory=lambda: TeleopArmState(side="left"))
+    right: TeleopArmState = Field(default_factory=lambda: TeleopArmState(side="right"))
+    last_error: Optional[str] = None
+    summary: str = "控制台控制"
+
+
 class TelemetryFrame(BaseModel):
     type: Literal["telemetry"] = "telemetry"
     timestamp_ms: int
@@ -147,3 +180,4 @@ class TelemetryFrame(BaseModel):
     lift: LiftState = Field(default_factory=LiftState)
     nav: NavState = Field(default_factory=NavState)
     safety: SafetyState = Field(default_factory=SafetyState)
+    teleop: TeleopState = Field(default_factory=TeleopState)

@@ -118,6 +118,18 @@ arms:
     workspace_min: [-0.80, -0.80, -0.80]
     workspace_max: [0.80, 0.80, 0.85]
 
+teleop:
+  enabled: true
+  leader_host: "192.168.1.149"
+  bind_host: "0.0.0.0"
+  left_udp_port: 50050
+  right_udp_port: 50051
+  bridge_script: "/home/agilex/piper_wifi_bridge/piper_arm_trial.py"
+  python_bin: "/usr/bin/python3"
+  high_follow: true
+  slow_align: true
+  leader_heartbeat_timeout_s: 1.2
+
 cameras:
   scene:
     width: 1280

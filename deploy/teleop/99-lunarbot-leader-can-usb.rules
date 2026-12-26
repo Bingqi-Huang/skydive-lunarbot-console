@@ -1,0 +1,3 @@
+# Disable USB autosuspend for AgileX gs_usb CAN adapters (1d50:606f) on the leader teleop PC.
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="606f", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="606f", TEST=="power/autosuspend", ATTR{power/autosuspend}="-1"

@@ -1,0 +1,12 @@
+[Unit]
+Description=LunarBot Leader Teleop Dual PiPER-X SocketCAN Bring-up (can_left & can_right @ 1Mbps)
+After=systemd-udev-settle.service local-fs.target
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/home/agilex/lunarbot_leader_teleop_service/setup_leader_can.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -162,6 +162,8 @@ class PiperXHardwareAdapter:
         self._effectors: dict[str, Any] = {}
         self._active_motion_mode: dict[str, str | None] = {"left": None, "right": None}
         self._active_speed_pct: dict[str, int | None] = {"left": None, "right": None}
+        # When True for a side, this adapter yields CAN TX ownership to Wi-Fi teleop while staying RX read-only
+        self._teleop_passthrough: dict[str, bool] = {"left": False, "right": False}
         # 100 Hz smooth CAN micro-interpolator state (only active when real hardware connects)
         self._interp_stop_evt = threading.Event()
         self._interp_thread: threading.Thread | None = None
@@ -422,7 +424,12 @@ class PiperXHardwareAdapter:
                     for side in list(self._interp_state.keys()):
                         st = self._interp_state[side]
                         handle = self._handles.get(side)
-                        if handle is None or not self._enabled.get(side, False) or self._estopped.get(side, False):
+                        if (
+                            handle is None
+                            or self._teleop_passthrough.get(side, False)
+                            or not self._enabled.get(side, False)
+                            or self._estopped.get(side, False)
+                        ):
                             self._interp_state.pop(side, None)
                             continue
                         dur = max(1e-3, float(st["duration"]))
@@ -443,7 +450,11 @@ class PiperXHardwareAdapter:
                 for side, handle, q_cur in to_send:
                     try:
                         with self._lock:
-                            if not self._enabled.get(side, False) or self._estopped.get(side, False):
+                            if (
+                                self._teleop_passthrough.get(side, False)
+                                or not self._enabled.get(side, False)
+                                or self._estopped.get(side, False)
+                            ):
                                 continue
                             self._dispatch_joint_frame_locked(side, handle, q_cur)
                     except Exception as exc:
@@ -471,6 +482,8 @@ class PiperXHardwareAdapter:
             self._interp_state.clear()
 
     def _dispatch_joint_frame_locked(self, side: str, handle: Any, q: list[float]) -> None:
+        if self._teleop_passthrough.get(side, False):
+            return
         if self.driver == "pyagxarm":
             if self._active_motion_mode.get(side) != "j" and hasattr(handle, "set_motion_mode"):
                 handle.set_motion_mode("j")
@@ -746,6 +759,46 @@ class PiperXHardwareAdapter:
             logger.warning("%s arm failed to confirm all 6 drivers enabled within %.1fs", side, timeout_s)
         return enabled
 
+    def is_teleop_passthrough(self, side: str | None = None) -> bool:
+        with self._lock:
+            if side is None:
+                return any(self._teleop_passthrough.values())
+            return bool(self._teleop_passthrough.get(side, False))
+
+    def enter_teleop_passthrough(self, sides: tuple[str, ...] = ("left", "right")) -> None:
+        """Pause all CAN TX writes for the selected arms while keeping CAN RX feedback live."""
+        with self._lock:
+            for s in sides:
+                if s in self._teleop_passthrough:
+                    self._teleop_passthrough[s] = True
+                    self._interp_state.pop(s, None)
+
+    def exit_teleop_passthrough(
+        self,
+        sides: tuple[str, ...] = ("left", "right"),
+        *,
+        hold_current: bool = True,
+    ) -> tuple[bool, str]:
+        """Reclaim CAN TX ownership after teleop exits, reset 0xAD mode cache, and hold in place."""
+        clean_sides = tuple(s for s in sides if s in self._teleop_passthrough)
+        with self._lock:
+            for s in clean_sides:
+                self._teleop_passthrough[s] = False
+                self._interp_state.pop(s, None)
+                # Force a fresh 0x151 normal MOVE J mode frame to exit piper_arm_trial's 0xAD high-follow mode
+                self._active_motion_mode[s] = None
+                self._active_speed_pct[s] = None
+        if not hold_current or not clean_sides:
+            return True, "已切回控制台控制"
+        if set(clean_sides) == {"left", "right"}:
+            return self.hold_all("both")
+        errs: list[str] = []
+        for s in clean_sides:
+            ok, msg = self.hold_all(s)
+            if not ok:
+                errs.append(msg)
+        return (len(errs) == 0, "; ".join(errs) if errs else "双臂已原地锁止保持力矩")
+
     def hold_all(self, side: str = "both") -> tuple[bool, str]:
         """Freeze arm motion IN PLACE with full holding torque (never cuts power or drops brakeless arms)."""
         sides = ("left", "right") if side == "both" else (side,)
@@ -802,6 +855,12 @@ class PiperXHardwareAdapter:
                     logger.warning("Failed to enable %s arm: %s", side, exc)
 
     def stop_all(self) -> tuple[bool, str]:
+        with self._lock:
+            for s in ("left", "right"):
+                if self._teleop_passthrough.get(s, False):
+                    self._teleop_passthrough[s] = False
+                    self._active_motion_mode[s] = None
+                    self._active_speed_pct[s] = None
         if self.estop_hold_position:
             return self.hold_all("both")
         errors: list[str] = []
@@ -1084,6 +1143,8 @@ class PiperXHardwareAdapter:
         speed_pct = max(5, min(100, int(round(speed_ratio * 100.0))))
 
         with self._lock:
+            if self._teleop_passthrough.get(side, False):
+                return
             self._cmd_joints[side] = q
             if self.driver == "noop":
                 # Software-only mode has no physical encoder; mirror command as measured state
@@ -1133,6 +1194,8 @@ class PiperXHardwareAdapter:
     def send_end_pose_target(self, side: str, pose: Pose6D, speed_ratio: float = 0.5) -> None:
         speed_pct = max(5, min(100, int(round(speed_ratio * 100.0))))
         with self._lock:
+            if self._teleop_passthrough.get(side, False):
+                return
             handle = self._handles.get(side)
             if handle is None:
                 return
@@ -1160,6 +1223,8 @@ class PiperXHardwareAdapter:
             else max(0.5, min(3.0, float(force_n)))
         )
         with self._lock:
+            if self._teleop_passthrough.get(side, False):
+                return
             self._cmd_gripper_m[side] = clamped
             if self.driver == "noop":
                 self._last_gripper_m[side] = clamped
