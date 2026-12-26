@@ -2,7 +2,7 @@
 # Copy to configs/robot.yaml to override locally (gitignored).
 
 network:
-  portal_host: "127.0.0.1"      # lunarbot-mini main PC: 192.168.1.148 (Navis host: 192.168.1.33, LiDAR: 192.168.1.200)
+  portal_host: "127.0.0.1"      # lunarbot-mini main PC: 192.168.1.148 (Navis host: 192.168.1.102, LiDAR: 192.168.1.200)
   portal_port: 8100
   mac_console_host: "127.0.0.1"
   mac_console_port: 8000
@@ -14,7 +14,7 @@ backend:
   ros_distro: "humble"          # "humble" | "jazzy" | "iron" | "noetic"
 
 navis:
-  host: "192.168.1.33"          # Dedicated Navis host IP (lunarbot-mini)
+  host: "192.168.1.102"         # Dedicated Navis host IP (lunarbot-mini)
   http_port: 80                 # 80 (/apiUrl via nginx) or 8880 (Tornado direct)
   api_prefix: "/apiUrl"
   ws_port: 9090

@@ -466,7 +466,7 @@ class NavisAdapter:
         self.ros_cfg = config.get("ros", {})
         self.cams_cfg = config.get("cameras", {})
 
-        self.host = str(self.navis_cfg.get("host", "192.168.1.33"))
+        self.host = str(self.navis_cfg.get("host", "192.168.1.102"))
         self.http_port = int(self.navis_cfg.get("http_port", 80))
         self.api_prefix = str(self.navis_cfg.get("api_prefix", "/apiUrl")).rstrip("/")
         self.ws_port = int(self.navis_cfg.get("ws_port", 9090))

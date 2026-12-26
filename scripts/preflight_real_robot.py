@@ -273,7 +273,7 @@ def _check_navis_host(probe: PortalProbeClient, telemetry: TelemetryFrame | None
         issues.append(f"No telemetry from {PortalRoutes.WS_CONTROL}: {telem_err}")
     else:
         if not telemetry.connected:
-            issues.append("telemetry.connected=False (Navis 导航主机 192.168.1.33 未连通)")
+            issues.append("telemetry.connected=False (Navis 导航主机 192.168.1.102 未连通)")
         if not telemetry.base.online:
             issues.append("telemetry.base.online=False (底盘未在线)")
         if int(telemetry.base.fault_code) != 0:
@@ -320,7 +320,7 @@ def _check_navis_host(probe: PortalProbeClient, telemetry: TelemetryFrame | None
     if passed and live_map_info is not None:
         summary = f"connected=True, base_online=True, {live_map_info}"
     elif passed:
-        summary = f"connected=True, {len(maps)} remote map(s) on Navis (192.168.1.33)"
+        summary = f"connected=True, {len(maps)} remote map(s) on Navis (192.168.1.102)"
     else:
         summary = "; ".join(issues)
     return CheckResult(name="2. Navis Host", passed=passed, summary=summary, details=details + issues)
