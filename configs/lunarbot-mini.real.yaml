@@ -15,12 +15,12 @@ network:
 
 backend:
   mode: "real"                    # Verified real-robot backend
-  nav_driver: "ros"               # Onboard main PC ROS 2 Humble stack (ranger_ros2 can0 + rslidar_sdk + Cartographer/Nav2); override via LUNARBOT_NAV_DRIVER=navis
+  nav_driver: "navis"             # Commercial AgileX Navis host (192.168.1.102); override via LUNARBOT_NAV_DRIVER=ros
   camera_driver: "ros_realsense"  # Local ROS 2 Humble 3x RealSense D435i aligned RGB-D topics
   ros_distro: "humble"            # Main PC Ubuntu 22.04.5 LTS + ROS 2 Humble (ROS_DOMAIN_ID=222, ROS_LOCALHOST_ONLY=1)
 
 navis:
-  host: "192.168.1.33"            # Dedicated Navis navigation host (lunarbot-mini)
+  host: "192.168.1.102"           # Dedicated Navis navigation host (lunarbot-mini)
   http_port: 80                   # Nginx reverse proxy -> /apiUrl
   api_prefix: "/apiUrl"
   ws_port: 9090                   # Navis rosbridge WebSocket

@@ -240,12 +240,12 @@ def test_real_config_loads_and_matches_hardware_topology(monkeypatch: pytest.Mon
     assert cfg["network"]["portal_host"] == "0.0.0.0"
     assert cfg["network"]["portal_port"] == 8100
     assert cfg["backend"]["mode"] == "real"
-    assert cfg["backend"]["nav_driver"] == "ros"
+    assert cfg["backend"]["nav_driver"] == "navis"
     assert cfg["backend"]["camera_driver"] == "ros_realsense"
     assert cfg["backend"]["ros_distro"] == "humble"
 
     # Navis
-    assert cfg["navis"]["host"] == "192.168.1.33"
+    assert cfg["navis"]["host"] == "192.168.1.102"
     assert cfg["navis"]["http_port"] == 80
     assert cfg["navis"]["api_prefix"] == "/apiUrl"
     assert cfg["navis"]["ws_port"] == 9090
@@ -259,7 +259,7 @@ def test_real_config_loads_and_matches_hardware_topology(monkeypatch: pytest.Mon
     assert cfg["lift"]["max_height_m"] == pytest.approx(0.69)
     assert cfg["lift"]["left_namespace"] == "/lift/left/ids850pro"
     assert cfg["lift"]["right_namespace"] == "/lift/right/ids850pro"
-    assert cfg["lift"]["presets"] == {"travel": 0.0, "table": 0.30, "high": 0.60}
+    assert cfg["lift"]["presets"] == {"travel": 0.0, "table": 0.40, "high": 0.60}
 
     # Arms
     assert cfg["arms"]["driver"] == "pyagxarm"
@@ -576,10 +576,10 @@ def test_real_bringup_doc_follows_device_naming_rules() -> None:
     assert doc.is_file()
     text = doc.read_text(encoding="utf-8")
     for required in (
-        "车载路由器（192.168.1.1）",
-        "主工控机（192.168.1.148）",
-        "Navis 导航主机（192.168.1.33）",
-        "激光雷达（192.168.1.200）",
+        "车载路由器（`192.168.1.129`）",
+        "主工控机（`192.168.1.148`）",
+        "Navis 导航主机（`192.168.1.102`）",
+        "激光雷达（`192.168.1.200`）",
         "主臂遥操电脑",
         "configs/lunarbot-mini.real.yaml",
         "scripts/prepare_onboard_wheels.sh",

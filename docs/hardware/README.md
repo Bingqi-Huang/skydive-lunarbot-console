@@ -26,9 +26,9 @@
 | 双机械臂 | AgileX PiPER-X ×2 + 100mm 两指夹爪 | CAN2.0B **`1000 kbps`**，左 `can_left` / 右 `can_right`，供电 **DC 24V（≤26V, ≥10A）** | 工作半径 `669.59 mm`，负载 `1.5 kg`，夹爪行程 `0–100 mm` |
 | 双升降柱 | IDS850PRO 左右独立 ×2 | USB-RS232 `57600 bps`，行程 `0–690 mm`，`/lift/{left,right}/ids850pro` | 已集成 `Ids850ProLiftAdapter` 与 systemd Scheme B 自动回零服务，详见 [ids850pro-lift.md](ids850pro-lift.md) |
 | 相机 | Intel RealSense D435I ×3（3D 模型另含 Orbbec） | 前 `263422073395` / 左 `261722071977` / 右 `263422076564` | ✅ 已在 `lunarbot-mini` 主工控机实测完全匹配 |
-| 雷达 / IMU | 速腾 Helios（`RSHELIOS_16P`，`6699`/`7788`）+ CH110 IMU | 激光雷达（`192.168.1.200`），`des_ip_addr` 已指向主工控机（`192.168.1.148`） | 已改由主工控机 `rslidar_sdk` + 前向 230° `/scan` + `rf2o` + Cartographer/Nav2 接管（`deploy/nav/`），并开启车体外轮廓自滤除 |
-| 主工控机（`lunarbot-mini-pc`） | Ubuntu 22.04.5 LTS（ROS 2 Humble，底盘/雷达/导航/双臂/相机/升降柱全栈） | 静态 IP `192.168.1.148/24`，账号 `agilex`（**SSH 已改 Key-only，禁密码**） | `ROS_DOMAIN_ID=222`、`ROS_LOCALHOST_ONLY=1`；底盘 CAN 接主板 Intel USB 口 `3-4:1.0`（序列号 `002300245631511920313857` -> `can0` @ `500 kbps`）；8 项开机自启服务已验证 |
-| Navis 导航主机 | Ubuntu 18.04（商业 Navis 导航，ROS 1 环境） | `192.168.1.102`（备用） | 当前停用待售后；主线已切回主工控机 `nav_driver: "ros"` |
+| 雷达 / IMU | 速腾 Helios（`RSHELIOS_16P`，`6699`/`7788`）+ CH110 IMU | 激光雷达（`192.168.1.200`），`des_ip_addr` 指向 Navis 导航主机（`192.168.1.102`） | 由 Navis 导航主机接收点云建图导航；`NavisAdapter` 同步开启车体外轮廓自滤除（可按需切回主工控机 `nav_driver: "ros"`） |
+| 主工控机（`lunarbot-mini-pc`） | Ubuntu 22.04.5 LTS（ROS 2 Humble，双臂/相机/升降柱/`robot_portal`） | 静态 IP `192.168.1.148/24`，账号 `agilex`（**SSH 已改 Key-only，禁密码**） | `ROS_DOMAIN_ID=222`、`ROS_LOCALHOST_ONLY=1`；`robot_portal` 通过 `NavisAdapter` 桥接 Navis 导航主机，同时直控双臂、双升降柱与 3 路 D435i |
+| Navis 导航主机 | Ubuntu 18.04（商业 Navis 导航，ROS 1 环境） | `192.168.1.102`（当前主线 `nav_driver: "navis"`） | 接管 Ranger Mini 3.0 底盘 USB-CAN 与速腾激光雷达；HTTP `/apiUrl` + WS `:9090` |
 | 网络路由器 | 实验室主路由 + 车载子路由（均为 Xiaomi BE6500） | 实验室主路由（`192.168.1.1`，SSID `LunarBot`）；车载路由器（`192.168.1.129`） | 主臂遥操电脑原 IP `192.168.0.246`，接入 `LunarBot` 后待更新新 IP |
 
 ---

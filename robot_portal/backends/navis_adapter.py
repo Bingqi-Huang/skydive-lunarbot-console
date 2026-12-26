@@ -483,6 +483,27 @@ class NavisAdapter:
 
         self.cloud_z_min = float(self.navis_cfg.get("cloud_z_min", self.ros_cfg.get("cloud_z_min", 0.10)))
         self.cloud_z_max = float(self.navis_cfg.get("cloud_z_max", self.ros_cfg.get("cloud_z_max", 1.40)))
+        raw_off = self.navis_cfg.get("lidar_offset_xy_m", self.ros_cfg.get("lidar_offset_xy_m"))
+        if isinstance(raw_off, (list, tuple)) and len(raw_off) >= 2:
+            self.lidar_offset_xy: tuple[float, float] = (float(raw_off[0]), float(raw_off[1]))
+        else:
+            self.lidar_offset_xy = (0.0, 0.0)
+        raw_fx = self.navis_cfg.get("lidar_self_filter_x_m", self.ros_cfg.get("lidar_self_filter_x_m"))
+        raw_fy = self.navis_cfg.get("lidar_self_filter_y_m", self.ros_cfg.get("lidar_self_filter_y_m"))
+        if (
+            isinstance(raw_fx, (list, tuple))
+            and len(raw_fx) >= 2
+            and isinstance(raw_fy, (list, tuple))
+            and len(raw_fy) >= 2
+        ):
+            self.lidar_self_filter_box_xy: tuple[float, float, float, float] | None = (
+                min(float(raw_fx[0]), float(raw_fx[1])),
+                max(float(raw_fx[0]), float(raw_fx[1])),
+                min(float(raw_fy[0]), float(raw_fy[1])),
+                max(float(raw_fy[0]), float(raw_fy[1])),
+            )
+        else:
+            self.lidar_self_filter_box_xy = None
         self.jpeg_quality = int(self.ros_cfg.get("jpeg_quality", 85))
 
         if self.http_port == 80:
@@ -492,7 +513,11 @@ class NavisAdapter:
         self.ws_url = f"ws://{self.host}:{self.ws_port}"
 
         self._owns_http = http_client is None
-        self._http = http_client or httpx.Client(base_url=self.http_base_url, timeout=self.http_timeout_s)
+        self._http = http_client or httpx.Client(
+            base_url=self.http_base_url,
+            timeout=self.http_timeout_s,
+            trust_env=False,
+        )
         self._http_lock = threading.RLock()
         self._token: str = ""
         self._token_mono: float = 0.0
@@ -1668,6 +1693,8 @@ class NavisAdapter:
             robot_pose=pose,
             range_min=range_min,
             range_max=min(12.0, range_max),
+            lidar_offset_xy=self.lidar_offset_xy,
+            self_filter_box_xy=self.lidar_self_filter_box_xy,
         )
         with self._lock:
             self._lidar_sectors = sectors
@@ -1785,6 +1812,8 @@ class NavisAdapter:
             range_min=0.18,
             range_max=8.0,
             num_bins=180 if live_active else 72,
+            lidar_offset_xy=self.lidar_offset_xy,
+            self_filter_box_xy=self.lidar_self_filter_box_xy,
         )
         stride = max(1, int(math.ceil(len(pts_dense) / 72.0))) if pts_dense else 1
         pts_overlay = pts_dense[::stride][:72]

@@ -11,12 +11,12 @@
 | --- | --- |
 | 三层组件 | `Navis Board`（Web 前端与管理）、`Navis Bridge`（HTTP/WS 网关）、`Navis Brain`（ROS SLAM 与导航核心） |
 | 实验室主路由 / 车载路由器 | 均为 Xiaomi BE6500（`RN02`）：主路由 `192.168.1.1`（`44:f7:70:ba:42:bc`，Wi-Fi `LunarBot`）；车载路由 **`192.168.1.129`**（`50:92:6a:c3:70:8c`，✅ 重启后已生效） |
-| Navis 导航主机 IP | 出厂默认 `192.168.1.102`；**`lunarbot-mini` 现为 `192.168.1.102`**（原 `.33`，MAC `68:ed:a4:5b:37:79`，Ubuntu 18.04，当前 `Navis Brain` 未启动，已切回主工控机开源 ROS 2 方案） |
-| 速腾激光雷达 IP | **`192.168.1.200`**（MAC `08:48:57:1e:46:ef`，`msop=6699` / `difop=7788`）；✅ `des_ip_addr` 已指向 **主工控机 `192.168.1.148`** |
+| Navis 导航主机 IP | 出厂默认 `192.168.1.102`；**`lunarbot-mini` 现为 `192.168.1.102`**（MAC `68:ed:a4:5b:37:79`，Ubuntu 18.04，当前主线已切至 `backend.nav_driver: "navis"`） |
+| 速腾激光雷达 IP | **`192.168.1.200`**（MAC `08:48:57:1e:46:ef`，`msop=6699` / `difop=7788`）；✅ `des_ip_addr` 指向 **Navis 导航主机（`192.168.1.102`）** |
 | Navis Web 登录 | 账号 **`agilex`**，密码 **`agilex12345`**（旧出厂 WiFi `Navis-xxx` / `aloha-2493`，现统一 `LunarBot`） |
-| **HTTP Base URL** | **`http://<NAVIS_IP>/apiUrl`** 或 **`http://<NAVIS_IP>:8880`**（`lunarbot-mini` 为 `192.168.1.33`） |
+| **HTTP Base URL** | **`http://<NAVIS_IP>/apiUrl`** 或 **`http://<NAVIS_IP>:8880`**（`lunarbot-mini` 为 `192.168.1.102`） |
 | **WebSocket URL** | **`ws://<NAVIS_IP>:9090`**（rosbridge 风格 JSON 协议） |
-| 线缆连接 | 主工控机（`192.168.1.148`）、Navis 导航主机（`192.168.1.33`）、激光雷达（`192.168.1.200`）网口均接车载路由器 LAN |
+| 线缆连接 | 主工控机（`192.168.1.148`）、Navis 导航主机（`192.168.1.102`）、激光雷达（`192.168.1.200`）网口均接车载路由器 LAN |
 
 ---
 

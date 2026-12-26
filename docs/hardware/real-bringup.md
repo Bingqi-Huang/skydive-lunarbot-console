@@ -12,8 +12,8 @@
 | 车载路由器（`192.168.1.129`） | 小米 BE6500（Mesh 子节点） | 机载交换机与无线回程；离开实验室断 Mesh 后仍支持有线局域网直连 |
 | 主工控机（`192.168.1.148`） | Ubuntu 22.04.5 LTS x86_64，静态 IP `192.168.1.148/24`，用户 `agilex`（SSH Key-only） | 承载底盘、激光雷达、Cartographer/Nav2、双臂、双升降柱、3 路相机与 `robot_portal`（`:8100`）；ROS 2 Humble，`ROS_DOMAIN_ID=222`，`ROS_LOCALHOST_ONLY=1`，FastDDS 纯 UDP 配置 `/etc/ros/fastdds_udp_only.xml` |
 | Ranger Mini 3.0 底盘 | `can0`（`500 kbps`），USB-CAN 序列号 `002300245631511920313857` | **必须插在主板 Intel USB 控制器（`3-4:1.0` / Bus 3）**，严禁插在 ASMedia ASM3042（Bus 5，存在 `-EPROTO` 停流故障）；已配置 `99-lunarbot-can-usb.rules` 禁休眠 |
-| 速腾 Helios 16P 激光雷达（`192.168.1.200`） | 目标 IP 已指向主工控机（`192.168.1.148`），UDP `6699 / 7788` | 由主工控机 `rslidar_sdk` 接收点云，经 `pointcloud_to_laserscan`（前向 230° 视野，`-2.00..+2.00 rad`）生成 `/scan`，再供 `rf2o_laser_odometry` 与 Cartographer / Nav2 使用 |
-| Navis 导航主机（`192.168.1.102`） | 备用 / 当前停用待售后 | 主线导航已切至主工控机开源 ROS 2 栈（`backend.nav_driver: "ros"`） |
+| 速腾 Helios 16P 激光雷达（`192.168.1.200`） | 目标 IP 指向 Navis 导航主机（`192.168.1.102`），UDP `6699 / 7788` | 由 Navis 导航主机接收点云并用于建图与导航；切回主工控机开源栈时改指 `192.168.1.148` |
+| Navis 导航主机（`192.168.1.102`） | 当前主线底盘/建图/导航后端（`backend.nav_driver: "navis"`） | 接管 Ranger Mini 3.0 底盘 USB-CAN 与速腾激光雷达；主工控机 `robot_portal` 通过 `NavisAdapter`（HTTP `/apiUrl` + WS `:9090`）桥接控制与遥测 |
 | 双 PiPER-X 机械臂 | `can_left`（`3-3.2:1.0`）、`can_right`（`3-3.1.4:1.0`） | SocketCAN `1000 kbps`，`pyAgxArm 1.0.0` + 100 Hz 微插值；折叠位 `[0.0, 0.0, 0.0, 0.64, 0.0, 0.0]`；夹爪默认力阈值 `1.2 N` |
 | 双 IDS850PRO 升降柱 | `/lift/left/ids850pro`（`FTF08GYB`）、`/lift/right/ids850pro`（`FTF053RV`） | 行程 `0.00–0.69 m`，预设：`travel=0.00 m`、**`table=0.40 m`**、`high=0.60 m` |
 | 3 路 RealSense D435i 相机 | `scene`（`263422073395`）、`left_wrist`（`261722071977`）、`right_wrist`（`263422076564`） | 全部 `15 fps` 稳定串行拉起（`scene 1280×720`，双腕 `848×480`），全 3 路开启对齐深度 `aligned_depth_to_color` |
